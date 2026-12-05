@@ -1,10 +1,10 @@
 # pico-i2s-usb
 
-Raspberry Pi Pico 2 (RP2350) I2S-to-USB UAC2 Audio Interface
+Raspberry Pi Pico 2 (RP2350) I2S-to-USB UAC2 audio input device
 
 ## Overview
 
-This repository contains bare-metal C firmware that turns a Raspberry Pi Pico 2 and a standard **24-bit I2S** Analog-to-Digital Converter (ADC) into a driverless, plug-and-play USB audio interface.
+This repository contains bare-metal C firmware that turns a Raspberry Pi Pico 2 and a standard **24-bit I2S** Analog-to-Digital Converter (ADC) into a driverless, plug-and-play USB audio input device.
 
 It reads standard I2S digital audio data from an external ADC (such as the PCM1808 or TAA5242) and streams it to a host computer over USB using the USB Audio Class 2.0 (UAC2) standard. The host (Windows, macOS, or Linux) recognizes the Pico as a standard USB microphone or line-in device — no drivers required.
 
@@ -22,7 +22,7 @@ For the design rationale and open observations, see
 
 ## Quick Start
 
-If you simply want to build a USB audio interface and do not need to modify the code, follow these steps. We will use a common PCM1808 ADC as our example.
+If you simply want to build a USB audio input device and do not need to modify the code, follow these steps. We will use a common PCM1808 ADC as our example.
 
 > [!NOTE]
 > **Default Configuration**
