@@ -104,7 +104,7 @@ The firmware on the Releases page uses the defaults below.
 | `MCLK_SOURCE` | `MCLK_SOURCE_PICO` | Where the ADC's master clock comes from: `MCLK_SOURCE_PICO` (the Pico outputs it on `PIN_MCLK`) or `MCLK_SOURCE_EXTERNAL` (an oscillator). See [Clock Architecture](#clock-architecture). |
 | `PIN_MCLK` | `21` | MCLK output, used with `MCLK_SOURCE_PICO` |
 | `AUDIO_RATES` | `AUDIO_RATE_48000` | The sample rate: `AUDIO_RATE_44100`, `AUDIO_RATE_48000` or `AUDIO_RATE_96000`. Set one, matching how your ADC is wired. 44.1 kHz needs an oscillator (`MCLK_SOURCE_EXTERNAL`). |
-| `AUDIO_BUFFER_FRAMES` | `128` | Frames per DMA buffer (one sample per channel each) |
+| `AUDIO_BUFFER_FRAMES` | `128` | Frames per DMA buffer (one sample per channel each): at least 1 ms of audio, at most 256 at 44.1 kHz, 240 at 48 kHz and 192 at 96 kHz |
 | `AUDIO_DEBUG_LOGGING` | `0` | `1` prints raw samples over UART. See [Debugging](#debugging). |
 
 Leave the other settings in the file at their defaults. They belong to features that are not implemented yet.

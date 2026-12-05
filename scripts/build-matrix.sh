@@ -40,7 +40,9 @@ build_case tin-can-pins rp2350 "PIN_I2S_DIN=18;PIN_I2S_BCLK=19;PIN_I2S_LRCK=20;M
 build_case loose-pins rp2350 "PIN_I2S_BCLK=6;PIN_I2S_LRCK=9;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=15"
 build_case console-moved rp2350 "PICO_DEFAULT_UART=1;PICO_DEFAULT_UART_TX_PIN=4;PICO_DEFAULT_UART_RX_PIN=5;PIN_I2S_DIN=0"
 build_case buffer-min rp2350 "AUDIO_BUFFER_FRAMES=48"
-build_case buffer-max rp2350 "AUDIO_BUFFER_FRAMES=414"
+build_case buffer-max rp2350 "AUDIO_BUFFER_FRAMES=240"
+build_case buffer-max-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=192"
+build_case buffer-max-44k1 rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=256"
 
 # Configurations that must fail: one case per branch of each check.
 fail_case role-typo rp2350 "I2S_ROLE=I2S_ROLE_CONTROLER" \
@@ -85,8 +87,12 @@ fail_case mclk-pin-unset rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=PIN_NONE"
     "MCLK_SOURCE_PICO needs PIN_MCLK"
 fail_case i2c-pins-unset rp2350 "CODEC=CODEC_TAA5212" \
     "CODEC needs PIN_I2C_SDA and PIN_I2C_SCL"
-fail_case buffer-too-large rp2350 "AUDIO_BUFFER_FRAMES=415" \
+fail_case buffer-too-large rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=257" \
     "AUDIO_BUFFER_FRAMES is too large for the USB FIFO"
+fail_case buffer-flow-48k rp2350 "AUDIO_BUFFER_FRAMES=241" \
+    "AUDIO_BUFFER_FRAMES is too large for flow control"
+fail_case buffer-flow-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=193" \
+    "AUDIO_BUFFER_FRAMES is too large for flow control"
 fail_case buffer-too-small rp2350 "AUDIO_BUFFER_FRAMES=47" \
     "AUDIO_BUFFER_FRAMES is too small"
 fail_case mono rp2350 "AUDIO_CHANNELS=1" \

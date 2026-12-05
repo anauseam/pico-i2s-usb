@@ -79,6 +79,8 @@ preserved:
    `AUDIO_BUFFER_SIZE` 32-bit words each and live at file scope in
    `dma_audio.c`.
 
+Deadline: within one buffer (`AUDIO_BUFFER_FRAMES` / rate, 2.67 ms at 128 frames and 48 kHz) of a channel completing, the ISR must re-arm it and the loop must finish copying its buffer, because the chain then restarts it. A late re-arm writes past the buffer's end (a chain trigger keeps the write address, RP2350 datasheet §12.6.2.1), so nothing may hold off DMA_IRQ_0 that long; a late copy sends samples from the next fill and counts no overrun.
+
 Changing buffer count, IRQ number, or removing the `__dmb()` barriers will likely break the pipeline.
 
 ## 2.5 — Single application-owned SPSC hand-off

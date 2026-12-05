@@ -84,8 +84,7 @@ to change. It checks that:
   a pin has it set, and a DMA buffer holds at least 1 ms of audio.
 - No setting asks for a feature that is not implemented yet.
 
-The check that a DMA buffer fits in the USB FIFO is in `tusb_config.h`, which
-defines the FIFO size.
+The checks that two DMA buffers fit in the USB FIFO, and that a buffer is small enough that TinyUSB's flow control sends no copied frame once a stream has settled, are in `tusb_config.h`, which defines the FIFO size.
 
 ## 4.6 — The build matrix covers every setting
 
