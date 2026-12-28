@@ -13,7 +13,7 @@ obj/
 .cache/
 compile_commands.json
 CMakeUserPresets.json
-.clineignore
+AGENTS.md
 plan.md
 reference/
 docs/notes

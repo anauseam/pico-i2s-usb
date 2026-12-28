@@ -21,17 +21,25 @@ JOBS=$(nproc 2>/dev/null || echo 4)
 # --- The cases ----------------------------------------------------------------
 # build_case NAME PLATFORM SETTINGS [TEXT]
 # fail_case  NAME PLATFORM SETTINGS EXPECTED-MESSAGE [MESSAGE-THAT-MUST-NOT-APPEAR]
+# cmake_args ARG   add a CMake argument to the preceding case
 # SETTINGS are NAME=VALUE pairs separated by ';'. TEXT must appear in the built
 # firmware (pico-i2s-usb.elf), or, starting with '!', must not: it proves that
 # an #if around that code chose the right branch.
 
-NAMES=() PLATFORMS=() SETTINGS=() EXPECTED=() FORBIDDEN=() TEXT=()
+NAMES=() PLATFORMS=() SETTINGS=() EXPECTED=() FORBIDDEN=() TEXT=() CMAKE_ARGS=()
 build_case() { NAMES+=("$1") PLATFORMS+=("$2") SETTINGS+=("$3") EXPECTED+=("") FORBIDDEN+=("") TEXT+=("${4:-}"); }
 fail_case() { NAMES+=("$1") PLATFORMS+=("$2") SETTINGS+=("$3") EXPECTED+=("$4") FORBIDDEN+=("${5:-}") TEXT+=(""); }
+cmake_args() { CMAKE_ARGS[${#NAMES[@]}-1]="$1"; }
+
+CUSTOM="CODEC=CODEC_CUSTOM;PIN_I2C_SDA=16;PIN_I2C_SCL=17"
+CUSTOM_SOURCE="-DCODEC_CUSTOM_SOURCE=$ROOT/examples/codec_custom.c"
 
 # Configurations that must build.
 build_case default rp2350 "" "Generating MCLK"
 build_case default-riscv rp2350-riscv ""
+build_case avdd-en rp2350 "PIN_AVDD_EN=3"
+build_case custom rp2350 "$CUSTOM"
+cmake_args "$CUSTOM_SOURCE"
 build_case debug rp2350 "AUDIO_DEBUG_LOGGING=1" "[Audio Data]"
 build_case mclk-external rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" "!Generating MCLK"
 build_case rate-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000"
@@ -50,7 +58,22 @@ fail_case role-typo rp2350 "I2S_ROLE=I2S_ROLE_CONTROLER" \
 fail_case mclk-typo rp2350 "MCLK_SOURCE=MCLK_SOURCE_PCIO" \
     "MCLK_SOURCE must be MCLK_SOURCE_EXTERNAL or MCLK_SOURCE_PICO"
 fail_case codec-typo rp2350 "CODEC=CODEC_TAA5221" \
-    "CODEC must be CODEC_NONE, CODEC_SGTL5000 or CODEC_TAA5212"
+    "CODEC must be CODEC_PIN_CONTROLLED, CODEC_SGTL5000, CODEC_TAA5212 or CODEC_CUSTOM"
+fail_case custom-no-source rp2350 "$CUSTOM" "CODEC_CUSTOM needs CODEC_CUSTOM_SOURCE"
+fail_case custom-source-wrong-codec rp2350 "" "CODEC_CUSTOM_SOURCE is set, but CODEC isn't CODEC_CUSTOM"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-source-missing rp2350 "$CUSTOM" "CODEC_CUSTOM_SOURCE: no file at"
+cmake_args "-DCODEC_CUSTOM_SOURCE=$ROOT/examples/missing.c"
+fail_case custom-has-flag rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_VOLUME=2" "CODEC_CUSTOM_HAS_VOLUME must be 0 or 1"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-input-gain rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_INPUT_GAIN=2" "CODEC_CUSTOM_HAS_INPUT_GAIN must be 0 or 1"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-mute rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_MUTE=2" "CODEC_CUSTOM_HAS_MUTE must be 0 or 1"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-power-off-negative rp2350 "$CUSTOM;CODEC_CUSTOM_POWER_OFF_MS=-1" \
+    "CODEC_CUSTOM_POWER_OFF_MS must be 0 or more"
+cmake_args "$CUSTOM_SOURCE"
+fail_case avdd-startup-negative rp2350 "AVDD_STARTUP_US=-1" "AVDD_STARTUP_US must be 0 or more"
 fail_case no-rate rp2350 "AUDIO_RATES=0" \
     "AUDIO_RATES must list at least one AUDIO_RATE_* value"
 fail_case bad-channels rp2350 "AUDIO_CHANNELS=3" \
@@ -78,7 +101,7 @@ fail_case console-pin rp2350 "PIN_I2S_DIN=0" \
 fail_case shared-pin rp2350 "PIN_I2S_LRCK=10" \
     "PIN_I2S_LRCK uses a GPIO that an earlier pin setting already uses"
 fail_case two-rates rp2350 "AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
-    "CODEC_NONE (a pin-strapped ADC) runs at one rate"
+    "CODEC_PIN_CONTROLLED (a pin-strapped ADC) runs at one rate"
 fail_case 44k1-pico-mclk rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;AUDIO_RATES=AUDIO_RATE_44100" \
     "AUDIO_RATE_44100 needs MCLK_SOURCE_EXTERNAL"
 fail_case async-mclk rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" \
@@ -103,8 +126,19 @@ fail_case sgtl5000 rp2350 "CODEC=CODEC_SGTL5000;PIN_I2C_SDA=16;PIN_I2C_SCL=17" \
     "CODEC_SGTL5000 is not implemented yet"
 fail_case taa5212 rp2350 "CODEC=CODEC_TAA5212;PIN_I2C_SDA=16;PIN_I2C_SCL=17" \
     "CODEC_TAA5212 is not implemented yet"
-fail_case avdd-en rp2350 "PIN_AVDD_EN=3" \
-    "PIN_AVDD_EN is set, but analog power control is not implemented yet"
+fail_case custom-two-rates rp2350 "$CUSTOM;AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
+    "AUDIO_RATES with more than one rate is not implemented yet" \
+    "CODEC_PIN_CONTROLLED (a pin-strapped ADC) runs at one rate"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-gain-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_INPUT_GAIN=1" \
+    "CODEC_CUSTOM_HAS_INPUT_GAIN is set, but input gain control is not implemented yet"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-volume-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_VOLUME=1" \
+    "CODEC_CUSTOM_HAS_VOLUME is set, but volume control is not implemented yet"
+cmake_args "$CUSTOM_SOURCE"
+fail_case custom-mute-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_MUTE=1" \
+    "CODEC_CUSTOM_HAS_MUTE is set, but mute control is not implemented yet"
+cmake_args "$CUSTOM_SOURCE"
 fail_case mute-button rp2350 "PIN_MUTE_BUTTON=22" \
     "PIN_MUTE_BUTTON is set, but the mute button is not implemented yet"
 fail_case led-on-board-led rp2350 "PIN_MUTE_LED=25" \
@@ -142,6 +176,7 @@ run_case() {
     local expected=${EXPECTED[$i]} forbidden=${FORBIDDEN[$i]} text=${TEXT[$i]}
     local dir="$OUT/$name" log="$OUT/$name.log" kind=builds extra=() start=$SECONDS
     [ -n "$expected" ] && kind=fails
+    [ -n "${CMAKE_ARGS[$i]:-}" ] && extra+=("${CMAKE_ARGS[$i]}")
 
     if [ "$platform" = rp2350-riscv ]; then
         local arg

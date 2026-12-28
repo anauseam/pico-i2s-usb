@@ -6,7 +6,9 @@
 #include <string.h>        // IWYU pragma: keep
 
 // Module Imports
+#include "analog_power.h"
 #include "audio_config.h"
+#include "codec_hal.h"
 #include "dma_audio.h"
 #include "i2s_audio.h"
 #include "usb_audio.h"
@@ -25,7 +27,12 @@ int main() {
     PIO pio;
     uint sm;
 
+    // Let AVDD settle before starting MCLK. Some codecs need MCLK to answer I2C.
+    analog_power_init(CODEC_HAL_POWER_OFF_MS);
     i2s_audio_init(&pio, &sm);
+    if (!codec_hal_init(NULL)) {
+        printf("codec: no answer, check SDA, SCL, the pull-ups and the codec's power\n");
+    }
     dma_audio_init(pio, sm);
     usb_audio_init();
 
@@ -78,10 +85,12 @@ int main() {
         }
 #endif
 
+        bool codec_busy = codec_hal_task();
+
         // Interrupts stay off from the check to the sleep: one that arrives in between
         // still ends the WFI. Every interrupt that leaves work for this loop belongs here.
         uint32_t irq = save_and_disable_interrupts();
-        if (!usb_audio_event_pending() && !dma_audio_buffer_pending()) {
+        if (!codec_busy && !usb_audio_event_pending() && !dma_audio_buffer_pending()) {
             __asm volatile("wfi");
         }
         restore_interrupts_from_disabled(irq);

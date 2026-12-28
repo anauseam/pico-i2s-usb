@@ -35,7 +35,9 @@ project(pico-i2s-usb VERSION 0.2.1 LANGUAGES C CXX ASM)
 pico_sdk_init()
 
 add_executable(pico-i2s-usb 
-    src/main.c 
+    src/main.c
+    src/analog_power.c
+    src/codec_drivers/pin_controlled.c
     src/i2s_audio.c
     src/dma_audio.c
     src/usb_audio.c
@@ -59,6 +61,7 @@ target_link_libraries(pico-i2s-usb
         pico_stdlib
         hardware_pio
         hardware_dma
+        hardware_i2c
         hardware_clocks
         tinyusb_device
         tinyusb_board
@@ -72,6 +75,22 @@ target_include_directories(pico-i2s-usb PRIVATE
 set(AUDIO_CONFIG_DEFINES "" CACHE STRING
     "Overrides of src/audio_config.h defaults (NAME=VALUE;...)")
 target_compile_definitions(pico-i2s-usb PRIVATE ${AUDIO_CONFIG_DEFINES})
+
+set(CODEC_CUSTOM_SOURCE "" CACHE FILEPATH "With CODEC_CUSTOM: your C file that implements src/codec_hal.h")
+if(CODEC_CUSTOM_SOURCE)
+    if(NOT IS_ABSOLUTE "${CODEC_CUSTOM_SOURCE}" OR NOT EXISTS "${CODEC_CUSTOM_SOURCE}"
+       OR IS_DIRECTORY "${CODEC_CUSTOM_SOURCE}")
+        message(FATAL_ERROR "CODEC_CUSTOM_SOURCE: no file at ${CODEC_CUSTOM_SOURCE} (give its full path)")
+    endif()
+    target_sources(pico-i2s-usb PRIVATE "${CODEC_CUSTOM_SOURCE}")
+    target_compile_definitions(pico-i2s-usb PRIVATE CODEC_CUSTOM_SOURCE_SET=1)
+    # Require the full interface even when the firmware calls only init and task.
+    target_link_options(pico-i2s-usb PRIVATE
+        "LINKER:--require-defined=codec_hal_set_gain"
+        "LINKER:--require-defined=codec_hal_set_mute"
+        "LINKER:--require-defined=codec_hal_sleep"
+        "LINKER:--require-defined=codec_hal_wake")
+endif()
 
 pico_add_extra_outputs(pico-i2s-usb)
 

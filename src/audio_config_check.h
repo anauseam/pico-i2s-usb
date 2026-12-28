@@ -9,7 +9,7 @@
 // A pin is checked only while it is in use:
 //   PIN_I2S_DIN, PIN_I2S_BCLK, PIN_I2S_LRCK   always
 //   PIN_MCLK                                  MCLK_SOURCE is MCLK_SOURCE_PICO
-//   PIN_I2C_SDA, PIN_I2C_SCL                  CODEC isn't CODEC_NONE
+//   PIN_I2C_SDA, PIN_I2C_SCL                  CODEC isn't CODEC_PIN_CONTROLLED
 //   every other pin                           when set (not PIN_NONE)
 //
 // Keep the start of each #error message, up to the colon, on its first line:
@@ -24,7 +24,7 @@
 // =============================================================================
 
 #define CFG_USES_MCLK (MCLK_SOURCE == MCLK_SOURCE_PICO)
-#define CFG_USES_I2C (CODEC != CODEC_NONE)
+#define CFG_USES_I2C (CODEC != CODEC_PIN_CONTROLLED)
 
 // GPIOs of this chip: 30 on QFN-60 chips (PICO_RP2350A is 1), 48 on QFN-80
 // chips. Not the SDK's NUM_BANK0_GPIOS: it is unsigned, and comparing PIN_NONE
@@ -65,8 +65,24 @@
 #if MCLK_SOURCE != MCLK_SOURCE_EXTERNAL && MCLK_SOURCE != MCLK_SOURCE_PICO
 #error "MCLK_SOURCE must be MCLK_SOURCE_EXTERNAL or MCLK_SOURCE_PICO"
 #endif
-#if CODEC != CODEC_NONE && CODEC != CODEC_SGTL5000 && CODEC != CODEC_TAA5212
-#error "CODEC must be CODEC_NONE, CODEC_SGTL5000 or CODEC_TAA5212"
+#if CODEC != CODEC_PIN_CONTROLLED && CODEC != CODEC_SGTL5000 && CODEC != CODEC_TAA5212 &&          \
+    CODEC != CODEC_CUSTOM
+#error "CODEC must be CODEC_PIN_CONTROLLED, CODEC_SGTL5000, CODEC_TAA5212 or CODEC_CUSTOM"
+#endif
+#if !CFG_IS_FLAG(CODEC_CUSTOM_HAS_INPUT_GAIN)
+#error "CODEC_CUSTOM_HAS_INPUT_GAIN must be 0 or 1"
+#endif
+#if !CFG_IS_FLAG(CODEC_CUSTOM_HAS_VOLUME)
+#error "CODEC_CUSTOM_HAS_VOLUME must be 0 or 1"
+#endif
+#if !CFG_IS_FLAG(CODEC_CUSTOM_HAS_MUTE)
+#error "CODEC_CUSTOM_HAS_MUTE must be 0 or 1"
+#endif
+#if CODEC_CUSTOM_POWER_OFF_MS < 0
+#error "CODEC_CUSTOM_POWER_OFF_MS must be 0 or more"
+#endif
+#if AVDD_STARTUP_US < 0
+#error "AVDD_STARTUP_US must be 0 or more"
 #endif
 
 #define CFG_ALL_RATES (AUDIO_RATE_44100 | AUDIO_RATE_48000 | AUDIO_RATE_96000)
@@ -328,8 +344,15 @@
 // =============================================================================
 // The USB FIFO check is in tusb_config.h, which defines the FIFO size.
 
-#if CODEC == CODEC_NONE && AUDIO_RATE_COUNT != 1
-#error "CODEC_NONE (a pin-strapped ADC) runs at one rate: AUDIO_RATES must list exactly one"
+#if CODEC == CODEC_PIN_CONTROLLED && AUDIO_RATE_COUNT != 1
+#error "CODEC_PIN_CONTROLLED (a pin-strapped ADC) runs at one rate: set one rate in AUDIO_RATES"
+#endif
+
+#if CODEC == CODEC_CUSTOM && !defined(CODEC_CUSTOM_SOURCE_SET)
+#error "CODEC_CUSTOM needs CODEC_CUSTOM_SOURCE"
+#endif
+#if CODEC != CODEC_CUSTOM && defined(CODEC_CUSTOM_SOURCE_SET)
+#error "CODEC_CUSTOM_SOURCE is set, but CODEC isn't CODEC_CUSTOM"
 #endif
 
 #if CFG_USES_MCLK && ((AUDIO_RATES) & AUDIO_RATE_44100)
@@ -361,6 +384,9 @@
 #if AUDIO_CHANNELS == 1
 #error "AUDIO_CHANNELS 1 (mono) is not implemented yet"
 #endif
+#if AUDIO_RATE_COUNT > 1
+#error "AUDIO_RATES with more than one rate is not implemented yet"
+#endif
 #if I2S_ROLE == I2S_ROLE_CONTROLLER
 #error "I2S_ROLE_CONTROLLER is not implemented yet"
 #endif
@@ -370,8 +396,14 @@
 #if CODEC == CODEC_TAA5212
 #error "CODEC_TAA5212 is not implemented yet"
 #endif
-#if CFG_PIN_SET(PIN_AVDD_EN)
-#error "PIN_AVDD_EN is set, but analog power control is not implemented yet"
+#if CODEC_CUSTOM_HAS_INPUT_GAIN
+#error "CODEC_CUSTOM_HAS_INPUT_GAIN is set, but input gain control is not implemented yet"
+#endif
+#if CODEC_CUSTOM_HAS_VOLUME
+#error "CODEC_CUSTOM_HAS_VOLUME is set, but volume control is not implemented yet"
+#endif
+#if CODEC_CUSTOM_HAS_MUTE
+#error "CODEC_CUSTOM_HAS_MUTE is set, but mute control is not implemented yet"
 #endif
 #if CFG_PIN_SET(PIN_POT)
 #error "PIN_POT is set, but the volume pot is not implemented yet"

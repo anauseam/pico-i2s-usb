@@ -26,9 +26,10 @@
 #define MCLK_SOURCE_EXTERNAL 1 // an oscillator drives the ADC's MCLK input
 #define MCLK_SOURCE_PICO 2     // the Pico outputs 12.288 MHz (clk_sys / 5) on PIN_MCLK
 
-#define CODEC_NONE 1     // a pin-strapped ADC, such as the PCM1808
-#define CODEC_SGTL5000 2 // not implemented yet
-#define CODEC_TAA5212 3  // not implemented yet
+#define CODEC_PIN_CONTROLLED 1 // Set up by wiring its pins, without I2C (e.g. PCM1808)
+#define CODEC_SGTL5000 2       // not implemented yet
+#define CODEC_TAA5212 3        // not implemented yet
+#define CODEC_CUSTOM 4         // Driver in the C file named by CMake's CODEC_CUSTOM_SOURCE
 
 #define AUDIO_RATE_44100 (1 << 0)
 #define AUDIO_RATE_48000 (1 << 1)
@@ -53,7 +54,7 @@
 #define PIN_MCLK 21 // MCLK output, used with MCLK_SOURCE_PICO
 #endif
 #ifndef PIN_I2C_SDA
-#define PIN_I2C_SDA PIN_NONE // codec control, used when CODEC isn't CODEC_NONE
+#define PIN_I2C_SDA PIN_NONE // codec control, used when CODEC isn't CODEC_PIN_CONTROLLED
 #endif
 #ifndef PIN_I2C_SCL
 #define PIN_I2C_SCL PIN_NONE
@@ -71,7 +72,7 @@
 #define PIN_MUTE_SWITCH PIN_NONE // hardware mute input (not implemented yet)
 #endif
 #ifndef PIN_AVDD_EN
-#define PIN_AVDD_EN PIN_NONE // analog supply enable (not implemented yet)
+#define PIN_AVDD_EN PIN_NONE // active-high analog supply enable
 #endif
 
 // =============================================================================
@@ -93,8 +94,9 @@
 #define AUDIO_CHANNELS 2 // 1 (not implemented yet) or 2
 #endif
 
-// The rates offered to the host, e.g. (AUDIO_RATE_48000 | AUDIO_RATE_96000).
-// A pin-strapped ADC (CODEC_NONE) runs at exactly one rate.
+// The rates offered to the host, e.g. (AUDIO_RATE_48000 | AUDIO_RATE_96000). More than
+// one rate is not implemented yet.
+// A pin-strapped ADC (CODEC_PIN_CONTROLLED) runs at exactly one rate.
 #ifndef AUDIO_RATES
 #define AUDIO_RATES (AUDIO_RATE_48000)
 #endif
@@ -109,7 +111,22 @@
 // =============================================================================
 
 #ifndef CODEC
-#define CODEC CODEC_NONE // CODEC_NONE, CODEC_SGTL5000 or CODEC_TAA5212 (not implemented yet)
+#define CODEC CODEC_PIN_CONTROLLED
+#endif
+
+// CODEC_CUSTOM only. Set each flag to 1 if the codec handles that control (not
+// implemented yet).
+#ifndef CODEC_CUSTOM_HAS_INPUT_GAIN
+#define CODEC_CUSTOM_HAS_INPUT_GAIN 0
+#endif
+#ifndef CODEC_CUSTOM_HAS_VOLUME
+#define CODEC_CUSTOM_HAS_VOLUME 0
+#endif
+#ifndef CODEC_CUSTOM_HAS_MUTE
+#define CODEC_CUSTOM_HAS_MUTE 0
+#endif
+#ifndef CODEC_CUSTOM_POWER_OFF_MS
+#define CODEC_CUSTOM_POWER_OFF_MS 0 // minimum time AVDD must stay off before re-enabling it
 #endif
 
 // =============================================================================
@@ -135,6 +152,9 @@
 // 6. POWER
 // =============================================================================
 
+#ifndef AVDD_STARTUP_US
+#define AVDD_STARTUP_US 2000 // time for AVDD to settle after PIN_AVDD_EN goes high
+#endif
 #ifndef USB_SUSPEND_POWER_DOWN
 #define USB_SUSPEND_POWER_DOWN 0 // 1: power down while the host suspends USB (not implemented yet)
 #endif
