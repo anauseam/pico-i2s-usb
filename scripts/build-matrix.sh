@@ -2,7 +2,8 @@
 # Build matrix for pico-i2s-usb: builds every supported configuration, and checks
 # that each config check stops a bad configuration with its message. A
 # configuration is a set of src/audio_config.h settings passed through CMake's
-# AUDIO_CONFIG_DEFINES; the source tree is never edited.
+# AUDIO_CONFIG_DEFINES, and a codec passed through AUDIO_CODEC; the source tree is
+# never edited.
 #
 # Usage: scripts/build-matrix.sh            run every case
 #        scripts/build-matrix.sh NAME ...   run only the named cases
@@ -21,30 +22,50 @@ JOBS=$(nproc 2>/dev/null || echo 4)
 # --- The cases ----------------------------------------------------------------
 # build_case NAME PLATFORM SETTINGS [TEXT]
 # fail_case  NAME PLATFORM SETTINGS EXPECTED-MESSAGE [MESSAGE-THAT-MUST-NOT-APPEAR]
-# cmake_args ARG   add a CMake argument to the preceding case
+# These change the preceding case:
+#   codec PATH            use this AUDIO_CODEC
+#   codec_copy SED [FILE] use a copy of examples/codec_custom changed by SED, without FILE.
+#                         Each edit in SED, separated by ';', must change something.
+#   board NAME            use this PICO_BOARD
 # SETTINGS are NAME=VALUE pairs separated by ';'. TEXT must appear in the built
 # firmware (pico-i2s-usb.elf), or, starting with '!', must not: it proves that
 # an #if around that code chose the right branch.
 
-NAMES=() PLATFORMS=() SETTINGS=() EXPECTED=() FORBIDDEN=() TEXT=() CMAKE_ARGS=()
+NAMES=() PLATFORMS=() SETTINGS=() EXPECTED=() FORBIDDEN=() TEXT=()
+CODEC=() CODEC_SED=() CODEC_DROP=() BOARD=()
 build_case() { NAMES+=("$1") PLATFORMS+=("$2") SETTINGS+=("$3") EXPECTED+=("") FORBIDDEN+=("") TEXT+=("${4:-}"); }
 fail_case() { NAMES+=("$1") PLATFORMS+=("$2") SETTINGS+=("$3") EXPECTED+=("$4") FORBIDDEN+=("${5:-}") TEXT+=(""); }
-cmake_args() { CMAKE_ARGS[${#NAMES[@]}-1]="$1"; }
+codec() { CODEC[${#NAMES[@]}-1]="$1"; }
+codec_copy() { CODEC_SED[${#NAMES[@]}-1]="$1" CODEC_DROP[${#NAMES[@]}-1]="${2:-}"; }
+board() { BOARD[${#NAMES[@]}-1]="$1"; }
 
-CUSTOM="CODEC=CODEC_CUSTOM;PIN_I2C_SDA=16;PIN_I2C_SCL=17"
-CUSTOM_SOURCE="-DCODEC_CUSTOM_SOURCE=$ROOT/examples/codec_custom.c"
+CUSTOM="$ROOT/examples/codec_custom"
+I2C="PIN_I2C_SDA=16;PIN_I2C_SCL=17"
+ONE_RATE="A pin-strapped ADC that drives BCLK and LRCK runs at one rate"
 
 # Configurations that must build.
 build_case default rp2350 "" "Generating MCLK"
 build_case default-riscv rp2350-riscv ""
 build_case avdd-en rp2350 "PIN_AVDD_EN=3"
-build_case custom rp2350 "$CUSTOM"
-cmake_args "$CUSTOM_SOURCE"
+build_case custom rp2350 "$I2C"
+codec "$CUSTOM"
+build_case custom-controls rp2350 "$I2C"
+codec_copy "s/\\(HAS_[A-Z_]*\\) 0/\\1 1/"
+build_case custom-no-bus rp2350 ""
+codec_copy "s/CODEC_HAL_BUS_I2C/CODEC_HAL_BUS_NONE/"
+# Facts that depend on a setting, written without parentheses.
+build_case custom-optional-bus rp2350 "$I2C;PIN_AVDD_EN=3"
+codec_copy "s/BUS CODEC_HAL_BUS_I2C/BUS PIN_I2C_SDA != PIN_NONE ? CODEC_HAL_BUS_I2C : CODEC_HAL_BUS_NONE/;s/OFF_MS 0/OFF_MS PIN_AVDD_EN != PIN_NONE ? 100 : 0/"
 build_case debug rp2350 "AUDIO_DEBUG_LOGGING=1" "[Audio Data]"
 build_case mclk-external rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" "!Generating MCLK"
 build_case rate-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000"
 build_case rate-44k1 rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100"
-build_case tin-can-pins rp2350 "PIN_I2S_DIN=18;PIN_I2S_BCLK=19;PIN_I2S_LRCK=20;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=21;PIN_I2C_SDA=16;PIN_I2C_SCL=17"
+build_case tin-can-pins rp2350 "PIN_I2S_DIN=18;PIN_I2S_BCLK=19;PIN_I2S_LRCK=20;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=21;$I2C"
+codec "$CUSTOM"
+build_case din-on-idle-sda rp2350 "$I2C;PIN_I2S_DIN=16"
+# PICO_BOARD=none names no board pins and no chip package.
+build_case bare-chip rp2350 "PIN_MCLK=23;PICO_RP2350A=1"
+board none
 build_case loose-pins rp2350 "PIN_I2S_BCLK=6;PIN_I2S_LRCK=9;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=15"
 build_case console-moved rp2350 "PICO_DEFAULT_UART=1;PICO_DEFAULT_UART_TX_PIN=4;PICO_DEFAULT_UART_RX_PIN=5;PIN_I2S_DIN=0"
 build_case buffer-min rp2350 "AUDIO_BUFFER_FRAMES=48"
@@ -57,22 +78,34 @@ fail_case role-typo rp2350 "I2S_ROLE=I2S_ROLE_CONTROLER" \
     "I2S_ROLE must be I2S_ROLE_TARGET or I2S_ROLE_CONTROLLER"
 fail_case mclk-typo rp2350 "MCLK_SOURCE=MCLK_SOURCE_PCIO" \
     "MCLK_SOURCE must be MCLK_SOURCE_EXTERNAL or MCLK_SOURCE_PICO"
-fail_case codec-typo rp2350 "CODEC=CODEC_TAA5221" \
-    "CODEC must be CODEC_PIN_CONTROLLED, CODEC_SGTL5000, CODEC_TAA5212 or CODEC_CUSTOM"
-fail_case custom-no-source rp2350 "$CUSTOM" "CODEC_CUSTOM needs CODEC_CUSTOM_SOURCE"
-fail_case custom-source-wrong-codec rp2350 "" "CODEC_CUSTOM_SOURCE is set, but CODEC isn't CODEC_CUSTOM"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-source-missing rp2350 "$CUSTOM" "CODEC_CUSTOM_SOURCE: no file at"
-cmake_args "-DCODEC_CUSTOM_SOURCE=$ROOT/examples/missing.c"
-fail_case custom-has-flag rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_VOLUME=2" "CODEC_CUSTOM_HAS_VOLUME must be 0 or 1"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-input-gain rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_INPUT_GAIN=2" "CODEC_CUSTOM_HAS_INPUT_GAIN must be 0 or 1"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-mute rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_MUTE=2" "CODEC_CUSTOM_HAS_MUTE must be 0 or 1"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-power-off-negative rp2350 "$CUSTOM;CODEC_CUSTOM_POWER_OFF_MS=-1" \
-    "CODEC_CUSTOM_POWER_OFF_MS must be 0 or more"
-cmake_args "$CUSTOM_SOURCE"
+fail_case codec-typo rp2350 "" "AUDIO_CODEC: no capabilities.h in"
+codec pcm1880
+fail_case codec-bus-typo rp2350 "$I2C" "capabilities.h must define CODEC_HAL_BUS as"
+codec_copy "s/CODEC_HAL_BUS_I2C/CODEC_HAL_BUS_12C/"
+for fact in BUS HAS_INPUT_GAIN HAS_VOLUME HAS_MUTE POWER_OFF_MS; do
+    fail_case "codec-no-$fact" rp2350 "$I2C" "capabilities.h must define CODEC_HAL_$fact"
+    codec_copy "/define CODEC_HAL_$fact/d"
+done
+for flag in HAS_INPUT_GAIN HAS_VOLUME HAS_MUTE; do
+    fail_case "codec-bad-$flag" rp2350 "$I2C" "capabilities.h must define CODEC_HAL_$flag as 0 or 1"
+    codec_copy "s/$flag 0/$flag 2/"
+done
+fail_case codec-undefined-word rp2350 "$I2C" "\"YES\" is not defined, evaluates to 0 [-Werror=undef]"
+codec_copy "s/HAS_MUTE 0/HAS_MUTE YES/"
+fail_case codec-power-off-negative rp2350 "$I2C" "capabilities.h must define CODEC_HAL_POWER_OFF_MS as 0 or more"
+codec_copy "s/POWER_OFF_MS 0/POWER_OFF_MS -1/"
+fail_case codec-bus-no-driver rp2350 "$I2C" "so its folder needs a driver.c"
+codec_copy "" driver.c
+for flag in HAS_INPUT_GAIN HAS_VOLUME HAS_MUTE; do
+    fail_case "codec-$flag-no-driver" rp2350 "" "so its folder needs a driver.c"
+    codec_copy "s/BUS_I2C/BUS_NONE/;s/$flag 0/$flag 1/" driver.c
+done
+fail_case codec-expression-no-driver rp2350 "$I2C" "so its folder needs a driver.c"
+codec_copy "s/HAS_MUTE 0/HAS_MUTE CODEC_HAL_BUS == CODEC_HAL_BUS_NONE ? 0 : 1/" driver.c
+for name in set_gain set_mute sleep wake; do
+    fail_case "codec-no-$name" rp2350 "$I2C" "required symbol \`codec_hal_$name' not defined"
+    codec_copy "s/codec_hal_$name(/other_$name(/"
+done
 fail_case avdd-startup-negative rp2350 "AVDD_STARTUP_US=-1" "AVDD_STARTUP_US must be 0 or more"
 fail_case no-rate rp2350 "AUDIO_RATES=0" \
     "AUDIO_RATES must list at least one AUDIO_RATE_* value"
@@ -82,16 +115,20 @@ fail_case zero-frames rp2350 "AUDIO_BUFFER_FRAMES=0" \
     "AUDIO_BUFFER_FRAMES must be at least 1"
 fail_case bad-flag rp2350 "MUTE_SWITCH_CUTS_AUDIO=2" \
     "MUTE_SWITCH_CUTS_AUDIO must be 0 or 1"
+fail_case undefined-word rp2350 "AUDIO_DEBUG_LOGGING=YES" \
+    "\"YES\" is not defined, evaluates to 0 [-Werror=undef]"
 fail_case pin-range rp2350 "PIN_I2S_DIN=30" \
     "PIN_I2S_DIN must be a GPIO number of this chip"
 fail_case pin-range-other rp2350 "PIN_MUTE_BUTTON=30" \
     "PIN_MUTE_BUTTON must be a GPIO number of this chip"
 fail_case mclk-wrong-pin rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=22" \
     "PIN_MCLK must be a clock-output pin"
-fail_case sda-wrong-pin rp2350 "CODEC=CODEC_TAA5212;PIN_I2C_SDA=17;PIN_I2C_SCL=18" \
+fail_case sda-wrong-pin rp2350 "PIN_I2C_SDA=17;PIN_I2C_SCL=18" \
     "PIN_I2C_SDA must be an I2C SDA pin"
-fail_case scl-wrong-block rp2350 "CODEC=CODEC_TAA5212;PIN_I2C_SDA=16;PIN_I2C_SCL=19" \
+codec "$CUSTOM"
+fail_case scl-wrong-block rp2350 "PIN_I2C_SDA=16;PIN_I2C_SCL=19" \
     "PIN_I2C_SCL must be an SCL pin of the same I2C block as PIN_I2C_SDA"
+codec "$CUSTOM"
 fail_case pot-not-adc rp2350 "PIN_POT=22" \
     "PIN_POT must be an ADC pin"
 fail_case board-pin rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=23" \
@@ -100,16 +137,25 @@ fail_case console-pin rp2350 "PIN_I2S_DIN=0" \
     "PIN_I2S_DIN is on the debug console's UART pins"
 fail_case shared-pin rp2350 "PIN_I2S_LRCK=10" \
     "PIN_I2S_LRCK uses a GPIO that an earlier pin setting already uses"
-fail_case two-rates rp2350 "AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
-    "CODEC_PIN_CONTROLLED (a pin-strapped ADC) runs at one rate"
+fail_case sda-on-din rp2350 "$I2C;PIN_I2S_DIN=16" \
+    "PIN_I2C_SDA uses a GPIO that an earlier pin setting already uses"
+codec "$CUSTOM"
+fail_case two-rates rp2350 "AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" "$ONE_RATE"
 fail_case 44k1-pico-mclk rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;AUDIO_RATES=AUDIO_RATE_44100" \
     "AUDIO_RATE_44100 needs MCLK_SOURCE_EXTERNAL"
 fail_case async-mclk rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" \
     "With I2S_ROLE_CONTROLLER, MCLK_SOURCE can't be MCLK_SOURCE_EXTERNAL"
 fail_case mclk-pin-unset rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=PIN_NONE" \
     "MCLK_SOURCE_PICO needs PIN_MCLK"
-fail_case i2c-pins-unset rp2350 "CODEC=CODEC_TAA5212" \
-    "CODEC needs PIN_I2C_SDA and PIN_I2C_SCL"
+fail_case i2c-pins-unset rp2350 "" \
+    "This codec needs PIN_I2C_SDA and PIN_I2C_SCL"
+codec "$CUSTOM"
+fail_case i2c-sda-unset rp2350 "PIN_I2C_SCL=17" \
+    "This codec needs PIN_I2C_SDA and PIN_I2C_SCL"
+codec "$CUSTOM"
+fail_case i2c-scl-unset rp2350 "PIN_I2C_SDA=16" \
+    "This codec needs PIN_I2C_SDA and PIN_I2C_SCL"
+codec "$CUSTOM"
 fail_case buffer-too-large rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=257" \
     "AUDIO_BUFFER_FRAMES is too large for the USB FIFO"
 fail_case buffer-flow-48k rp2350 "AUDIO_BUFFER_FRAMES=241" \
@@ -122,23 +168,11 @@ fail_case mono rp2350 "AUDIO_CHANNELS=1" \
     "AUDIO_CHANNELS 1 (mono) is not implemented yet"
 fail_case controller rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;MCLK_SOURCE=MCLK_SOURCE_PICO" \
     "I2S_ROLE_CONTROLLER is not implemented yet"
-fail_case sgtl5000 rp2350 "CODEC=CODEC_SGTL5000;PIN_I2C_SDA=16;PIN_I2C_SCL=17" \
-    "CODEC_SGTL5000 is not implemented yet"
-fail_case taa5212 rp2350 "CODEC=CODEC_TAA5212;PIN_I2C_SDA=16;PIN_I2C_SCL=17" \
-    "CODEC_TAA5212 is not implemented yet"
-fail_case custom-two-rates rp2350 "$CUSTOM;AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
-    "AUDIO_RATES with more than one rate is not implemented yet" \
-    "CODEC_PIN_CONTROLLED (a pin-strapped ADC) runs at one rate"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-gain-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_INPUT_GAIN=1" \
-    "CODEC_CUSTOM_HAS_INPUT_GAIN is set, but input gain control is not implemented yet"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-volume-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_VOLUME=1" \
-    "CODEC_CUSTOM_HAS_VOLUME is set, but volume control is not implemented yet"
-cmake_args "$CUSTOM_SOURCE"
-fail_case custom-mute-on rp2350 "$CUSTOM;CODEC_CUSTOM_HAS_MUTE=1" \
-    "CODEC_CUSTOM_HAS_MUTE is set, but mute control is not implemented yet"
-cmake_args "$CUSTOM_SOURCE"
+fail_case two-rates-with-bus rp2350 "$I2C;AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
+    "AUDIO_RATES with more than one rate is not implemented yet" "$ONE_RATE"
+codec "$CUSTOM"
+fail_case two-rates-controller rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" \
+    "AUDIO_RATES with more than one rate is not implemented yet" "$ONE_RATE"
 fail_case mute-button rp2350 "PIN_MUTE_BUTTON=22" \
     "PIN_MUTE_BUTTON is set, but the mute button is not implemented yet"
 fail_case led-on-board-led rp2350 "PIN_MUTE_LED=25" \
@@ -167,7 +201,7 @@ riscv_args() {
 PASSED=0 FAILED=0 SKIPPED=0
 
 report() { # NAME EXPECTATION RESULT SECONDS NOTE
-    printf '%-18s %-7s %-8s %4ss  %s\n' "$1" "$2" "$3" "$4" "$5"
+    printf '%-30s %-7s %-8s %4ss  %s\n' "$1" "$2" "$3" "$4" "$5"
 }
 
 run_case() {
@@ -176,7 +210,25 @@ run_case() {
     local expected=${EXPECTED[$i]} forbidden=${FORBIDDEN[$i]} text=${TEXT[$i]}
     local dir="$OUT/$name" log="$OUT/$name.log" kind=builds extra=() start=$SECONDS
     [ -n "$expected" ] && kind=fails
-    [ -n "${CMAKE_ARGS[$i]:-}" ] && extra+=("${CMAKE_ARGS[$i]}")
+    [ -n "${BOARD[$i]:-}" ] && extra+=("-DPICO_BOARD=${BOARD[$i]}")
+    local codec=${CODEC[$i]:-}
+    if [ -n "${CODEC_SED[$i]+set}" ]; then
+        codec="$OUT/$name.codec"
+        rm -rf "$codec" && cp -r "$ROOT/examples/codec_custom" "$codec"
+        local edits edit before
+        IFS=';' read -ra edits <<<"${CODEC_SED[$i]}"
+        for edit in "${edits[@]}"; do
+            before=$(cat "$codec"/*)
+            sed -i "$edit" "$codec"/*
+            if [ "$(cat "$codec"/*)" = "$before" ]; then
+                report "$name" "$kind" FAIL 0 "this edit changed nothing in the codec: $edit"
+                FAILED=$((FAILED + 1))
+                return
+            fi
+        done
+        [ -n "${CODEC_DROP[$i]}" ] && rm "$codec/${CODEC_DROP[$i]}"
+    fi
+    [ -n "$codec" ] && extra+=("-DAUDIO_CODEC=$codec")
 
     if [ "$platform" = rp2350-riscv ]; then
         local arg
@@ -200,7 +252,7 @@ run_case() {
     local first_error
     first_error=$(grep -m1 -E 'error:|Error' "$log" | sed 's/^.*error: //')
     local undef
-    undef=$(grep -F "$ROOT/src/" "$log" | grep -m1 -F -- '-Wundef')
+    undef=$(grep -F -e "$ROOT/src/" -e "${codec:-$ROOT/src/}/" "$log" | grep -m1 -F -- '-Wundef')
 
     if [ "$kind" = builds ]; then
         if [ $status -ne 0 ] || [ ! -f "$dir/pico-i2s-usb.uf2" ]; then
@@ -226,8 +278,8 @@ run_case() {
     if [ "$result" = PASS ]; then
         PASSED=$((PASSED + 1))
         local warnings
-        warnings=$(grep -F "$ROOT/src/" "$log" | grep -c 'warning:')
-        [ "$warnings" -gt 0 ] && note="$warnings warning(s) in src/, see the log"
+        warnings=$(grep -F -e "$ROOT/src/" -e "${codec:-$ROOT/src/}/" "$log" | grep -c 'warning:')
+        [ "$warnings" -gt 0 ] && note="$warnings warning(s) in src/ or the codec, see the log"
     else
         FAILED=$((FAILED + 1))
     fi
@@ -260,7 +312,7 @@ fi
 
 mkdir -p "$OUT"
 echo "Logs: $OUT/<case>.log"
-printf '%-18s %-7s %-8s %5s  %s\n' case expect result time note
+printf '%-30s %-7s %-8s %5s  %s\n' case expect result time note
 for i in "${SELECTED[@]}"; do
     run_case "$i"
 done

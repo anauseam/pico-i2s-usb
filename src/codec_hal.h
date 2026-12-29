@@ -5,17 +5,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if CODEC == CODEC_PIN_CONTROLLED
-#include "codec_drivers/pin_controlled.h"
-#elif CODEC == CODEC_CUSTOM
-#define CODEC_HAL_HAS_INPUT_GAIN CODEC_CUSTOM_HAS_INPUT_GAIN
-#define CODEC_HAL_HAS_VOLUME CODEC_CUSTOM_HAS_VOLUME
-#define CODEC_HAL_HAS_MUTE CODEC_CUSTOM_HAS_MUTE
-#define CODEC_HAL_POWER_OFF_MS CODEC_CUSTOM_POWER_OFF_MS
-#else
-// audio_config_check.h already rejected CODEC. Avoid a second, unrelated error in main.c.
-#define CODEC_HAL_POWER_OFF_MS 0
-#endif
+// Implemented by the driver.c in the codec's folder, or by pin_controlled.c for a codec with
+// nothing to control. The folder's capabilities.h states what the codec can do.
+//
+// The codec must send standard I2S: 64 BCLK per frame in two 32-bit slots, left while LRCK
+// is low, each sample MSB first from one BCLK after LRCK changes, in the slot's top 24 bits.
 
 typedef struct codec_hal_eq_profile codec_hal_eq_profile_t;
 

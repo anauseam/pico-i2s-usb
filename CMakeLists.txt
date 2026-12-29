@@ -34,10 +34,24 @@ project(pico-i2s-usb VERSION 0.2.1 LANGUAGES C CXX ASM)
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
+set(AUDIO_CODEC pcm1808 CACHE STRING "Codec: a folder in src/codec_drivers, or the full path of one elsewhere")
+get_filename_component(CODEC_DIR "${AUDIO_CODEC}" ABSOLUTE BASE_DIR ${CMAKE_CURRENT_LIST_DIR}/src/codec_drivers)
+if(NOT EXISTS "${CODEC_DIR}/capabilities.h")
+    message(FATAL_ERROR "AUDIO_CODEC: no capabilities.h in ${CODEC_DIR}")
+endif()
+message(STATUS "Codec (AUDIO_CODEC): ${CODEC_DIR}")
+set(CODEC_DRIVER "${CODEC_DIR}/driver.c")
+if(NOT EXISTS "${CODEC_DRIVER}")
+    set(CODEC_DRIVER src/codec_drivers/pin_controlled.c)
+endif()
+message(STATUS "Codec driver: ${CODEC_DRIVER}")
+# Rerun CMake when a file appears in the folder, so a driver.c added later is used.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CODEC_DIR}")
+
 add_executable(pico-i2s-usb 
     src/main.c
     src/analog_power.c
-    src/codec_drivers/pin_controlled.c
+    ${CODEC_DRIVER}
     src/i2s_audio.c
     src/dma_audio.c
     src/usb_audio.c
@@ -70,27 +84,19 @@ target_link_libraries(pico-i2s-usb
 # Add the standard include files to the build
 target_include_directories(pico-i2s-usb PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/src
+        ${CODEC_DIR}
 )
 
 set(AUDIO_CONFIG_DEFINES "" CACHE STRING
     "Overrides of src/audio_config.h defaults (NAME=VALUE;...)")
 target_compile_definitions(pico-i2s-usb PRIVATE ${AUDIO_CONFIG_DEFINES})
 
-set(CODEC_CUSTOM_SOURCE "" CACHE FILEPATH "With CODEC_CUSTOM: your C file that implements src/codec_hal.h")
-if(CODEC_CUSTOM_SOURCE)
-    if(NOT IS_ABSOLUTE "${CODEC_CUSTOM_SOURCE}" OR NOT EXISTS "${CODEC_CUSTOM_SOURCE}"
-       OR IS_DIRECTORY "${CODEC_CUSTOM_SOURCE}")
-        message(FATAL_ERROR "CODEC_CUSTOM_SOURCE: no file at ${CODEC_CUSTOM_SOURCE} (give its full path)")
-    endif()
-    target_sources(pico-i2s-usb PRIVATE "${CODEC_CUSTOM_SOURCE}")
-    target_compile_definitions(pico-i2s-usb PRIVATE CODEC_CUSTOM_SOURCE_SET=1)
-    # Require the full interface even when the firmware calls only init and task.
-    target_link_options(pico-i2s-usb PRIVATE
-        "LINKER:--require-defined=codec_hal_set_gain"
-        "LINKER:--require-defined=codec_hal_set_mute"
-        "LINKER:--require-defined=codec_hal_sleep"
-        "LINKER:--require-defined=codec_hal_wake")
-endif()
+# Every driver implements the full interface, also the functions the firmware doesn't call yet.
+target_link_options(pico-i2s-usb PRIVATE
+    "LINKER:--require-defined=codec_hal_set_gain"
+    "LINKER:--require-defined=codec_hal_set_mute"
+    "LINKER:--require-defined=codec_hal_sleep"
+    "LINKER:--require-defined=codec_hal_wake")
 
 pico_add_extra_outputs(pico-i2s-usb)
 

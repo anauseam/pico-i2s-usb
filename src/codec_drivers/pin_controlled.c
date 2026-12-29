@@ -1,6 +1,9 @@
 #include "codec_hal.h"
 
-#if CODEC == CODEC_PIN_CONTROLLED
+#if (CODEC_HAL_BUS) != CODEC_HAL_BUS_NONE || (CODEC_HAL_HAS_INPUT_GAIN) ||                         \
+    (CODEC_HAL_HAS_VOLUME) || (CODEC_HAL_HAS_MUTE)
+#error "This codec has a bus or a control, so its folder needs a driver.c"
+#endif
 
 bool codec_hal_init(const codec_hal_eq_profile_t *eq) {
     (void)eq;
@@ -27,5 +30,3 @@ bool codec_hal_sleep(void) {
 bool codec_hal_wake(void) {
     return true;
 }
-
-#endif

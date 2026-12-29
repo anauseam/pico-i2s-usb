@@ -32,7 +32,7 @@ Formatting is governed by [`.clang-format`](.clang-format) at the repo
 root. Before committing:
 
 ```bash
-clang-format -i src/*.{c,h}
+find src examples -name '*.[ch]' -exec clang-format -i {} +
 ```
 
 The guidelines in [`docs/internals/05-style.md`](docs/internals/05-style.md)

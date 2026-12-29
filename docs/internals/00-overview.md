@@ -51,9 +51,12 @@ Each architecture file is self-contained.
 | Concern                             | File(s)                                              |
 | ----------------------------------- | ---------------------------------------------------- |
 | Entry point / conductor loop        | `src/main.c`                                         |
-| All user-tunable configuration      | `src/audio_config.h`                                 |
+| Every setting except the codec      | `src/audio_config.h`                                 |
 | Derived config values               | `src/audio_config_derived.h`                         |
 | Build-time config checks            | `src/audio_config_check.h`                           |
+| Codec interface                     | `src/codec_hal.h`                                    |
+| Codec drivers and chip facts        | `src/codec_drivers/`, `examples/codec_custom/`       |
+| Analog supply switch                | `src/analog_power.{c,h}`                             |
 | PIO + clock setup                   | `src/i2s_audio.{c,h}`                                |
 | PIO programs                        | `src/i2s_rx_target.pio`, `src/i2s_rx_controller.pio` |
 | DMA ping-pong + ISR                 | `src/dma_audio.{c,h}`                                |
@@ -73,6 +76,6 @@ These principles are repeated in the more specific doc files but are listed here
    audio/USB modules.
 2. The audio hot path is non-blocking. No heap allocation, no `sleep_ms`, no
    `printf` (it waits for the UART).
-3. All user-tunable configuration lives in `src/audio_config.h`.
+3. All user-tunable configuration lives in `src/audio_config.h`, except the codec, which CMake's `AUDIO_CODEC` selects.
 4. The ADC is the I2S Controller and the Pico is the I2S Target. The
    Pico-as-Controller role is not implemented yet.

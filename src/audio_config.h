@@ -5,9 +5,10 @@
 // AUDIO CONFIGURATION
 // =============================================================================
 //
-// Every setting of this firmware lives in this file: change the values below
-// to match your board. A pin that can't do its job, or two settings that
-// conflict, stop the build with a plain #error message (audio_config_check.h).
+// Every setting of this firmware lives in this file, except the codec, which CMake's
+// AUDIO_CODEC selects: change the values below to match your board. A pin that can't do
+// its job, or two settings that conflict, stop the build with a plain #error message
+// (audio_config_check.h).
 //
 // Each setting sits in an #ifndef guard, so a build can preset it without
 // editing this file, for example through CMake's AUDIO_CONFIG_DEFINES.
@@ -26,10 +27,8 @@
 #define MCLK_SOURCE_EXTERNAL 1 // an oscillator drives the ADC's MCLK input
 #define MCLK_SOURCE_PICO 2     // the Pico outputs 12.288 MHz (clk_sys / 5) on PIN_MCLK
 
-#define CODEC_PIN_CONTROLLED 1 // Set up by wiring its pins, without I2C (e.g. PCM1808)
-#define CODEC_SGTL5000 2       // not implemented yet
-#define CODEC_TAA5212 3        // not implemented yet
-#define CODEC_CUSTOM 4         // Driver in the C file named by CMake's CODEC_CUSTOM_SOURCE
+#define CODEC_HAL_BUS_NONE 1 // for a codec's capabilities.h, not a setting
+#define CODEC_HAL_BUS_I2C 2
 
 #define AUDIO_RATE_44100 (1 << 0)
 #define AUDIO_RATE_48000 (1 << 1)
@@ -54,7 +53,7 @@
 #define PIN_MCLK 21 // MCLK output, used with MCLK_SOURCE_PICO
 #endif
 #ifndef PIN_I2C_SDA
-#define PIN_I2C_SDA PIN_NONE // codec control, used when CODEC isn't CODEC_PIN_CONTROLLED
+#define PIN_I2C_SDA PIN_NONE // codec control, used when the codec has an I2C bus
 #endif
 #ifndef PIN_I2C_SCL
 #define PIN_I2C_SCL PIN_NONE
@@ -96,7 +95,7 @@
 
 // The rates offered to the host, e.g. (AUDIO_RATE_48000 | AUDIO_RATE_96000). More than
 // one rate is not implemented yet.
-// A pin-strapped ADC (CODEC_PIN_CONTROLLED) runs at exactly one rate.
+// A pin-strapped ADC that drives BCLK and LRCK runs at exactly one rate.
 #ifndef AUDIO_RATES
 #define AUDIO_RATES (AUDIO_RATE_48000)
 #endif
@@ -107,30 +106,7 @@
 #endif
 
 // =============================================================================
-// 4. CODEC
-// =============================================================================
-
-#ifndef CODEC
-#define CODEC CODEC_PIN_CONTROLLED
-#endif
-
-// CODEC_CUSTOM only. Set each flag to 1 if the codec handles that control (not
-// implemented yet).
-#ifndef CODEC_CUSTOM_HAS_INPUT_GAIN
-#define CODEC_CUSTOM_HAS_INPUT_GAIN 0
-#endif
-#ifndef CODEC_CUSTOM_HAS_VOLUME
-#define CODEC_CUSTOM_HAS_VOLUME 0
-#endif
-#ifndef CODEC_CUSTOM_HAS_MUTE
-#define CODEC_CUSTOM_HAS_MUTE 0
-#endif
-#ifndef CODEC_CUSTOM_POWER_OFF_MS
-#define CODEC_CUSTOM_POWER_OFF_MS 0 // minimum time AVDD must stay off before re-enabling it
-#endif
-
-// =============================================================================
-// 5. CONTROLS
+// 4. CONTROLS
 // =============================================================================
 // Used only when the control's pin is set.
 
@@ -149,7 +125,7 @@
 #endif
 
 // =============================================================================
-// 6. POWER
+// 5. POWER
 // =============================================================================
 
 #ifndef AVDD_STARTUP_US
@@ -160,7 +136,7 @@
 #endif
 
 // =============================================================================
-// 7. DEBUG
+// 6. DEBUG
 // =============================================================================
 
 // Set to 1 to enable diagnostic UART printing in the main conductor loop.
@@ -169,6 +145,9 @@
 #ifndef AUDIO_DEBUG_LOGGING
 #define AUDIO_DEBUG_LOGGING 0
 #endif
+
+// The codec's facts, from the folder that CMake's AUDIO_CODEC names.
+#include "capabilities.h" // IWYU pragma: export
 
 // Don't include the next two files directly, and keep them in this order: the
 // checks use the derived values. (The blank line stops clang-format from

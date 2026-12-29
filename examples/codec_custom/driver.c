@@ -1,5 +1,4 @@
 #include "codec_hal.h"
-#include "hardware/i2c.h" // IWYU pragma: keep
 
 // At boot, configure the codec before USB starts. NULL selects flat EQ.
 // Return false if the codec doesn't answer.

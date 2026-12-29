@@ -2,21 +2,21 @@
 
 ## 4.1 — `audio_config.h` is the single source of truth for tunables
 
-All user-tunable values should live in `src/audio_config.h`. This includes:
+All user-tunable values except the codec should live in `src/audio_config.h`. This includes:
 
 - GPIO pin assignments (`PIN_I2S_DIN`, `PIN_I2S_BCLK`, `PIN_I2S_LRCK`,
   `PIN_MCLK`, and the pins of the codec and the controls).
 - Clocking choices: `I2S_ROLE`, `MCLK_SOURCE`.
 - Audio parameters: `AUDIO_CHANNELS`, `AUDIO_RATES`, `AUDIO_BUFFER_FRAMES`.
-- The codec choice: `CODEC`.
 - Mode flags: the `MUTE_*` polarities, `USB_SUSPEND_POWER_DOWN`,
   `AUDIO_DEBUG_LOGGING`.
 
 If a future feature exposes a tunable to the user, it goes here, not in a
 module-specific header and not as a `#define` inside a `.c` file.
 
-Facts about the board or the chip are not settings. Reserved pins, console
-pins and the chip package come from the board header that `PICO_BOARD` selects.
+The codec is chosen with CMake's `AUDIO_CODEC` instead, because the choice also picks a source file (see 01 §1.6).
+
+Facts about the board, the chip or the codec are not settings. Reserved pins, console pins and the chip package come from the board header that `PICO_BOARD` selects. The codec's bus, controls and minimum power-off time come from its `capabilities.h`, so they have no `#ifndef` guards.
 
 A new setting takes the same form as the existing ones:
 
@@ -65,8 +65,7 @@ The rule files only need updating when the *architecture* changes
 
 ## 4.5 — Derived values and checks have their own headers
 
-`audio_config.h` ends by including two headers, in this order. Other files
-include `audio_config.h`, never these two directly.
+`audio_config.h` ends by including the codec's `capabilities.h` and then two headers, in this order. Other files include `audio_config.h`, never these directly.
 
 `audio_config_derived.h` computes values from the settings: `AUDIO_BUFFER_SIZE`,
 `AUDIO_RATE_COUNT`, `AUDIO_RATE_MAX` and `SAMPLE_RATE`. These are not settings,
@@ -75,11 +74,11 @@ so they have no `#ifndef` guards.
 `audio_config_check.h` stops the build with an `#error` that names the setting
 to change. It checks that:
 
-- Every setting holds a known value.
+- Every setting holds a known value, and so does each of the codec's five facts. An undefined word, which `#if` would read as 0, is an error.
 - Each in-use pin can do its job: a GPIO of this chip, a clock-output pin for
   MCLK, matching I2C pins, an ADC pin for the pot.
 - No in-use pin clashes with the board, the debug console or another pin.
-- Settings don't conflict: a pin-strapped ADC lists one rate, 44.1 kHz needs an
+- Settings don't conflict: a pin-strapped ADC that drives the clocks lists one rate, 44.1 kHz needs an
   external MCLK, the controller role needs the Pico's MCLK, a choice that needs
   a pin has it set, and a DMA buffer holds at least 1 ms of audio.
 - No setting asks for a feature that is not implemented yet.
@@ -90,9 +89,6 @@ The checks that two DMA buffers fit in the USB FIFO, and that a buffer is small 
 
 `scripts/build-matrix.sh` builds every supported configuration and confirms that
 each bad configuration stops the build with its expected message. It passes
-settings through the `AUDIO_CONFIG_DEFINES` CMake variable, so the source tree
-is never edited. A build that reads an undefined name in an `#if` in `src/`
-also fails, which catches a renamed setting.
+settings through the `AUDIO_CONFIG_DEFINES` CMake variable and the codec through `AUDIO_CODEC`, so the source tree is never edited. A codec with a mistake in it is a changed copy of `examples/codec_custom`, made in the build folder. A build that reads an undefined name in an `#if` in `src/` or in the codec's folder also fails, which catches a renamed setting.
 
-CI runs the matrix on every push and pull request. A change that adds a setting,
-a check, or an `#if` on a setting adds the matching cases.
+CI runs the matrix on every push and pull request. A change that adds a setting, a check, a codec, or an `#if` on a setting adds the matching cases.

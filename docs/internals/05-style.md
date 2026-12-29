@@ -73,8 +73,12 @@ Examples in the existing code:
 
 `src/CMakeLists.txt` does not exist; everything is in the root
 `CMakeLists.txt`. New `.c` files should be added to the `add_executable`
-list. New `.pio` files should get a `pico_generate_pio_header` entry. New
+list, except a codec's `driver.c`, which `AUDIO_CODEC` picks. New `.pio` files should get a `pico_generate_pio_header` entry. New
 SDK library dependencies go in `target_link_libraries`.
 
 Do not introduce subdirectory `CMakeLists.txt` files without a plan that
 explicitly justifies the split.
+
+## 5.8 — Names
+
+A module that owns a hardware block is named `<block>_<job>`: `dma_audio`, `i2s_audio`, `i2c_codec`, `usb_audio`. A module without a block names what it serves first: `audio_config`, `codec_hal`, `analog_power`. Its exported functions and macros start with the module name. The second word keeps them clear of the SDK's prefixes (`dma_`, `i2c_`, `pio_`, `gpio_`, `usb_hw`) and TinyUSB's (`tud_`, `tu_`, `tusb_`). File names fixed by a library keep their name (`tusb_config.h`). A `.pio` program sits next to its module's `.c` and starts with the module's first word. The drivers that implement one interface share one folder, `codec_drivers/`, with a folder per chip inside it: `capabilities.h` states what the chip can do, and `driver.c` implements the interface. A chip with nothing to control has no `driver.c` and uses `pin_controlled.c`. Both files use the interface's prefix, `codec_hal_`. The audio_config files are the exception: their settings and derived values are named after the setting they belong to.
