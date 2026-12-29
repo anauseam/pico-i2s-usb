@@ -102,8 +102,9 @@ The firmware on the Releases page uses the defaults below.
 | `PIN_I2S_BCLK` | `10` | I2S bit clock |
 | `PIN_I2S_LRCK` | `11` | I2S frame clock (also called FSYNC or WS) |
 | `MCLK_SOURCE` | `MCLK_SOURCE_PICO` | Where the ADC's master clock comes from: `MCLK_SOURCE_PICO` (the Pico outputs it on `PIN_MCLK`) or `MCLK_SOURCE_EXTERNAL` (an oscillator). See [Clock Architecture](#clock-architecture). |
+| `MCLK_EXTERNAL_HZ` | `0` | The oscillator's frequency in Hz, for example `24576000`. Required with `MCLK_SOURCE_EXTERNAL`. |
 | `PIN_MCLK` | `21` | MCLK output, used with `MCLK_SOURCE_PICO` |
-| `AUDIO_RATES` | `AUDIO_RATE_48000` | The sample rate: `AUDIO_RATE_44100`, `AUDIO_RATE_48000` or `AUDIO_RATE_96000`. Set one, matching how your ADC is wired. 44.1 kHz needs an oscillator (`MCLK_SOURCE_EXTERNAL`). |
+| `AUDIO_RATES` | `AUDIO_RATE_48000` | The sample rate: `AUDIO_RATE_44100`, `AUDIO_RATE_48000` or `AUDIO_RATE_96000`. Set one, matching how your ADC is wired. The build stops if the codec can't run at that rate from its MCLK: the PCM1808 needs an oscillator for 44.1 and 96 kHz. |
 | `AUDIO_BUFFER_FRAMES` | `128` | Frames per DMA buffer (one sample per channel each): at least 1 ms of audio, at most 256 at 44.1 kHz, 240 at 48 kHz and 192 at 96 kHz |
 | `PIN_I2C_SDA`, `PIN_I2C_SCL` | `PIN_NONE` | I2C control of the codec. Only a codec with an I2C bus needs them. |
 | `PIN_AVDD_EN` | `PIN_NONE` | Output that switches the codec's analog supply on (high = on), for a board with such a switch |
@@ -149,6 +150,7 @@ The chip must send standard I2S: 64 BCLK per frame in two 32-bit slots, with eac
    | `CODEC_HAL_BUS` | `CODEC_HAL_BUS_I2C` if the firmware sets the chip up over I2C, or `CODEC_HAL_BUS_NONE` if wiring its pins does |
    | `CODEC_HAL_HAS_INPUT_GAIN`, `CODEC_HAL_HAS_VOLUME`, `CODEC_HAL_HAS_MUTE` | `1` if `driver.c` handles that control, otherwise `0`. They have no effect yet: the firmware doesn't send gain, volume or mute to the codec. |
    | `CODEC_HAL_POWER_OFF_MS` | The shortest time the chip's analog supply must stay off before it is switched on again, or `0` if the datasheet gives none. Used with `PIN_AVDD_EN`. |
+   | `CODEC_HAL_CLOCK_OK(mclk_hz, rate_hz)` | True if the chip can run at that sample rate from that MCLK frequency |
 
 3. Write `driver.c`. The comments in the example say what each function must do. A chip with no bus and no controls doesn't need this file, so delete it. When you configure the build, CMake prints the file it uses as `Codec driver`.
 4. If the chip uses I2C, set `PIN_I2C_SDA` and `PIN_I2C_SCL`.
@@ -234,14 +236,25 @@ The ADC's master clock (MCLK) comes from one of two places, selected by `MCLK_SO
 
 #### External Oscillator
 
-`MCLK_SOURCE_EXTERNAL`. An oscillator feeds the ADC's MCLK input, and the ADC derives BCLK and LRCK from it. Any sample rate the ADC and the oscillator support works, including 44.1 kHz. `GPIO 21` stays free.
+`MCLK_SOURCE_EXTERNAL`. An oscillator feeds the ADC's MCLK input, and the ADC derives BCLK and LRCK from it. `MCLK_EXTERNAL_HZ` states its frequency, and the build checks that the codec can run at `AUDIO_RATES` from it. `GPIO 21` stays free.
+
+The PCM1808 takes 256, 384 or 512 times the sample rate, and its MD pins select which:
+
+| Oscillator | Sample rate | MD1 | MD0 |
+| :--- | :--- | :--- | :--- |
+| 11.2896 MHz | 44.1 kHz (256 fS) | `3.3V` | `3.3V` |
+| 12.288 MHz | 48 kHz (256 fS) | `3.3V` | `3.3V` |
+| 24.576 MHz | 48 kHz (512 fS) | `GND` | `3.3V` |
+| 24.576 MHz | 96 kHz (256 fS) | `3.3V` | `3.3V` |
+
+The build can't see how the MD pins are wired, so with 24.576 MHz it accepts both rates. If recordings play at the wrong speed, measure LRCK: its frequency is the ADC's real sample rate.
 
 #### Pico-Generated MCLK (Default)
 
 `MCLK_SOURCE_PICO`. The Pico divides `clk_sys` by 5 in a CLK_GPOUT clock generator and outputs **12.288 MHz** (256 × 48 kHz) at a 50 % duty cycle on `PIN_MCLK` (default `GPIO 21`). The ADC derives BCLK and LRCK from this clock. Supported sample rates:
 
 - **48 kHz** with an ADC that runs at 256 fS. On the PCM1808, connect **MD0** and **MD1** to `3.3V` (Controller mode, 256 fS).
-- **96 kHz** with an ADC whose own PLL makes it from 12.288 MHz. The PCM1808 cannot: at 96 kHz it needs a 24.576 MHz clock.
+- **44.1 or 96 kHz** with a codec whose own PLL makes it from 12.288 MHz. The PCM1808 has none, so it needs an [oscillator](#external-oscillator).
 
 `PIN_MCLK` must be a CLK_GPOUT pin. On the Pico 2 these are `GPIO 13`, `15` and `21`.
 

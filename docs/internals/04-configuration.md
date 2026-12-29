@@ -6,7 +6,7 @@ All user-tunable values except the codec should live in `src/audio_config.h`. Th
 
 - GPIO pin assignments (`PIN_I2S_DIN`, `PIN_I2S_BCLK`, `PIN_I2S_LRCK`,
   `PIN_MCLK`, and the pins of the codec and the controls).
-- Clocking choices: `I2S_ROLE`, `MCLK_SOURCE`.
+- Clocking choices: `I2S_ROLE`, `MCLK_SOURCE`, `MCLK_EXTERNAL_HZ`.
 - Audio parameters: `AUDIO_CHANNELS`, `AUDIO_RATES`, `AUDIO_BUFFER_FRAMES`.
 - Mode flags: the `MUTE_*` polarities, `USB_SUSPEND_POWER_DOWN`,
   `AUDIO_DEBUG_LOGGING`.
@@ -16,14 +16,14 @@ module-specific header and not as a `#define` inside a `.c` file.
 
 The codec is chosen with CMake's `AUDIO_CODEC` instead, because the choice also picks a source file (see 01 §1.6).
 
-Facts about the board, the chip or the codec are not settings. Reserved pins, console pins and the chip package come from the board header that `PICO_BOARD` selects. The codec's bus, controls and minimum power-off time come from its `capabilities.h`, so they have no `#ifndef` guards.
+Facts about the board, the chip or the codec are not settings. Reserved pins, console pins and the chip package come from the board header that `PICO_BOARD` selects. The codec's bus, controls, minimum power-off time and usable clocks come from its `capabilities.h`, so they have no `#ifndef` guards.
 
 A new setting takes the same form as the existing ones:
 
 - Its default sits in an `#ifndef` guard, so a build can preset it.
 - A named choice gets value names numbered from 1. `#if` reads a misspelt name
   as 0, so the check for known values rejects it.
-- A pin that may be absent defaults to `PIN_NONE`.
+- A pin that may be absent defaults to `PIN_NONE`. Every `PIN_*` setting has a row in `CFG_PINS` (`audio_config_check.h`).
 - A setting whose feature does not exist yet stops the build with a "not
   implemented yet" `#error`. The change that implements the feature removes
   that check.
@@ -68,18 +68,17 @@ The rule files only need updating when the *architecture* changes
 `audio_config.h` ends by including the codec's `capabilities.h` and then two headers, in this order. Other files include `audio_config.h`, never these directly.
 
 `audio_config_derived.h` computes values from the settings: `AUDIO_BUFFER_SIZE`,
-`AUDIO_RATE_COUNT`, `AUDIO_RATE_MAX` and `SAMPLE_RATE`. These are not settings,
+`AUDIO_RATE_COUNT`, `AUDIO_RATE_MAX`, `SAMPLE_RATE`, and the clocks `CLK_SYS_HZ`, `MCLK_DIVIDER` and `MCLK_HZ`. These are not settings,
 so they have no `#ifndef` guards.
 
-`audio_config_check.h` stops the build with an `#error` that names the setting
+`audio_config_check.h` stops the build with a message that names the setting
 to change. It checks that:
 
-- Every setting holds a known value, and so does each of the codec's five facts. An undefined word, which `#if` would read as 0, is an error.
+- Every setting holds a known value, and so does each of the codec's six facts. An undefined word, which `#if` would read as 0, is an error.
 - Each in-use pin can do its job: a GPIO of this chip, a clock-output pin for
   MCLK, matching I2C pins, an ADC pin for the pot.
 - No in-use pin clashes with the board, the debug console or another pin.
-- Settings don't conflict: a pin-strapped ADC that drives the clocks lists one rate, 44.1 kHz needs an
-  external MCLK, the controller role needs the Pico's MCLK, a choice that needs
+- Settings don't conflict: a pin-strapped ADC that drives the clocks lists one rate, the codec can run at every listed rate from its MCLK, an external MCLK states its frequency, the controller role needs the Pico's MCLK, a choice that needs
   a pin has it set, and a DMA buffer holds at least 1 ms of audio.
 - No setting asks for a feature that is not implemented yet.
 

@@ -2,7 +2,7 @@
 #define AUDIO_CONFIG_CHECK_H
 
 // Checks of the settings in audio_config.h. A failed check stops the build with
-// a plain #error that names the setting to change. GCC reports every failed
+// a message that names the setting to change. GCC reports every failed
 // check; the first message is the cause. Don't include this file directly;
 // include audio_config.h.
 //
@@ -46,18 +46,6 @@
 // "& 63" keeps the shift defined for out-of-range pins, which a check below reports.
 #define CFG_PIN_BIT(pin) ((pin) == PIN_NONE ? 0 : (1ULL << ((pin) & 63)))
 
-#define CFG_BIT_I2S_DIN CFG_PIN_BIT(PIN_I2S_DIN)
-#define CFG_BIT_I2S_BCLK CFG_PIN_BIT(PIN_I2S_BCLK)
-#define CFG_BIT_I2S_LRCK CFG_PIN_BIT(PIN_I2S_LRCK)
-#define CFG_BIT_MCLK (CFG_USES_MCLK ? CFG_PIN_BIT(PIN_MCLK) : 0)
-#define CFG_BIT_I2C_SDA (CFG_USES_I2C ? CFG_PIN_BIT(PIN_I2C_SDA) : 0)
-#define CFG_BIT_I2C_SCL (CFG_USES_I2C ? CFG_PIN_BIT(PIN_I2C_SCL) : 0)
-#define CFG_BIT_POT CFG_PIN_BIT(PIN_POT)
-#define CFG_BIT_MUTE_BUTTON CFG_PIN_BIT(PIN_MUTE_BUTTON)
-#define CFG_BIT_MUTE_LED CFG_PIN_BIT(PIN_MUTE_LED)
-#define CFG_BIT_MUTE_SWITCH CFG_PIN_BIT(PIN_MUTE_SWITCH)
-#define CFG_BIT_AVDD_EN CFG_PIN_BIT(PIN_AVDD_EN)
-
 // =============================================================================
 // Every setting holds a known value
 // =============================================================================
@@ -83,6 +71,10 @@
 #endif
 #if !defined(CODEC_HAL_POWER_OFF_MS) || (CODEC_HAL_POWER_OFF_MS) < 0
 #error "capabilities.h must define CODEC_HAL_POWER_OFF_MS as 0 or more"
+#endif
+#ifndef CODEC_HAL_CLOCK_OK
+#error "capabilities.h must define CODEC_HAL_CLOCK_OK(mclk_hz, rate_hz)"
+#define CODEC_HAL_CLOCK_OK(mclk_hz, rate_hz) 1 // the clock check below still has to parse
 #endif
 #if AVDD_STARTUP_US < 0
 #error "AVDD_STARTUP_US must be 0 or more"
@@ -122,43 +114,12 @@
 // Each in-use pin can do its job
 // =============================================================================
 
-// The I2S pins stay within GPIO 0-31, the PIO's pin window. This only matters on
-// QFN-80 chips.
-#if !CFG_PIN_VALID(PIN_I2S_DIN) || PIN_I2S_DIN > 31
-#error "PIN_I2S_DIN must be a GPIO number of this chip (and at most 31)"
-#endif
-#if !CFG_PIN_VALID(PIN_I2S_BCLK) || PIN_I2S_BCLK > 31
-#error "PIN_I2S_BCLK must be a GPIO number of this chip (and at most 31)"
-#endif
-#if !CFG_PIN_VALID(PIN_I2S_LRCK) || PIN_I2S_LRCK > 31
-#error "PIN_I2S_LRCK must be a GPIO number of this chip (and at most 31)"
-#endif
-
-// The other pins, while in use and set. A check below reports a pin in use but not set.
-#if CFG_USES_MCLK && CFG_PIN_SET(PIN_MCLK) && !CFG_PIN_VALID(PIN_MCLK)
-#error "PIN_MCLK must be a GPIO number of this chip"
-#endif
-#if CFG_USES_I2C && CFG_PIN_SET(PIN_I2C_SDA) && !CFG_PIN_VALID(PIN_I2C_SDA)
-#error "PIN_I2C_SDA must be a GPIO number of this chip"
-#endif
-#if CFG_USES_I2C && CFG_PIN_SET(PIN_I2C_SCL) && !CFG_PIN_VALID(PIN_I2C_SCL)
-#error "PIN_I2C_SCL must be a GPIO number of this chip"
-#endif
-#if CFG_PIN_SET(PIN_POT) && !CFG_PIN_VALID(PIN_POT)
-#error "PIN_POT must be a GPIO number of this chip"
-#endif
-#if CFG_PIN_SET(PIN_MUTE_BUTTON) && !CFG_PIN_VALID(PIN_MUTE_BUTTON)
-#error "PIN_MUTE_BUTTON must be a GPIO number of this chip"
-#endif
-#if CFG_PIN_SET(PIN_MUTE_LED) && !CFG_PIN_VALID(PIN_MUTE_LED)
-#error "PIN_MUTE_LED must be a GPIO number of this chip"
-#endif
-#if CFG_PIN_SET(PIN_MUTE_SWITCH) && !CFG_PIN_VALID(PIN_MUTE_SWITCH)
-#error "PIN_MUTE_SWITCH must be a GPIO number of this chip"
-#endif
-#if CFG_PIN_SET(PIN_AVDD_EN) && !CFG_PIN_VALID(PIN_AVDD_EN)
-#error "PIN_AVDD_EN must be a GPIO number of this chip"
-#endif
+// The PIO's pin window. This also rejects PIN_NONE, which the pin list below skips.
+#define CFG_CHECK_PIO_PIN(pin)                                                                     \
+    _Static_assert((pin) >= 0 && (pin) <= 31, #pin " must be GPIO 0 to 31")
+CFG_CHECK_PIO_PIN(PIN_I2S_DIN);
+CFG_CHECK_PIO_PIN(PIN_I2S_BCLK);
+CFG_CHECK_PIO_PIN(PIN_I2S_LRCK);
 
 // Clock-output pins: pp. 18-19.
 #if CFG_USES_MCLK && CFG_PIN_SET(PIN_MCLK) && PIN_MCLK != 13 && PIN_MCLK != 15 &&                  \
@@ -216,40 +177,6 @@
 #define CFG_BOARD_MASK (CFG_BOARD_SMPS_BIT | CFG_BOARD_VBUS_BIT | CFG_BOARD_VSYS_BIT)
 #define CFG_BOARD_MASK_WITH_LED (CFG_BOARD_MASK | CFG_BOARD_LED_BIT)
 
-#if CFG_BIT_I2S_DIN & CFG_BOARD_MASK_WITH_LED
-#error "PIN_I2S_DIN is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_I2S_BCLK & CFG_BOARD_MASK_WITH_LED
-#error "PIN_I2S_BCLK is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_I2S_LRCK & CFG_BOARD_MASK_WITH_LED
-#error "PIN_I2S_LRCK is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_MCLK & CFG_BOARD_MASK_WITH_LED
-#error "PIN_MCLK is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_I2C_SDA & CFG_BOARD_MASK_WITH_LED
-#error "PIN_I2C_SDA is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_I2C_SCL & CFG_BOARD_MASK_WITH_LED
-#error "PIN_I2C_SCL is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_POT & CFG_BOARD_MASK_WITH_LED
-#error "PIN_POT is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_MUTE_BUTTON & CFG_BOARD_MASK_WITH_LED
-#error "PIN_MUTE_BUTTON is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_MUTE_LED & CFG_BOARD_MASK
-#error "PIN_MUTE_LED is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_MUTE_SWITCH & CFG_BOARD_MASK_WITH_LED
-#error "PIN_MUTE_SWITCH is on a GPIO the board itself uses (see the board header)"
-#endif
-#if CFG_BIT_AVDD_EN & CFG_BOARD_MASK_WITH_LED
-#error "PIN_AVDD_EN is on a GPIO the board itself uses (see the board header)"
-#endif
-
 // The debug console's pins count while the console is on (pico_enable_stdio_uart in
 // CMakeLists.txt). They come from the board header unless the build moves them with
 // PICO_DEFAULT_UART_TX_PIN / _RX_PIN.
@@ -265,82 +192,39 @@
 #endif
 #define CFG_CONSOLE_MASK (CFG_CONSOLE_TX_BIT | CFG_CONSOLE_RX_BIT)
 
-#if CFG_BIT_I2S_DIN & CFG_CONSOLE_MASK
-#error "PIN_I2S_DIN is on the debug console's UART pins"
-#endif
-#if CFG_BIT_I2S_BCLK & CFG_CONSOLE_MASK
-#error "PIN_I2S_BCLK is on the debug console's UART pins"
-#endif
-#if CFG_BIT_I2S_LRCK & CFG_CONSOLE_MASK
-#error "PIN_I2S_LRCK is on the debug console's UART pins"
-#endif
-#if CFG_BIT_MCLK & CFG_CONSOLE_MASK
-#error "PIN_MCLK is on the debug console's UART pins"
-#endif
-#if CFG_BIT_I2C_SDA & CFG_CONSOLE_MASK
-#error "PIN_I2C_SDA is on the debug console's UART pins"
-#endif
-#if CFG_BIT_I2C_SCL & CFG_CONSOLE_MASK
-#error "PIN_I2C_SCL is on the debug console's UART pins"
-#endif
-#if CFG_BIT_POT & CFG_CONSOLE_MASK
-#error "PIN_POT is on the debug console's UART pins"
-#endif
-#if CFG_BIT_MUTE_BUTTON & CFG_CONSOLE_MASK
-#error "PIN_MUTE_BUTTON is on the debug console's UART pins"
-#endif
-#if CFG_BIT_MUTE_LED & CFG_CONSOLE_MASK
-#error "PIN_MUTE_LED is on the debug console's UART pins"
-#endif
-#if CFG_BIT_MUTE_SWITCH & CFG_CONSOLE_MASK
-#error "PIN_MUTE_SWITCH is on the debug console's UART pins"
-#endif
-#if CFG_BIT_AVDD_EN & CFG_CONSOLE_MASK
-#error "PIN_AVDD_EN is on the debug console's UART pins"
-#endif
+// Every PIN_* setting: when it is in use, its name, and the board GPIOs it can't take.
+#define CFG_PINS(X, arg)                                                                           \
+    X(arg, 1, PIN_I2S_DIN, CFG_BOARD_MASK_WITH_LED)                                                \
+    X(arg, 1, PIN_I2S_BCLK, CFG_BOARD_MASK_WITH_LED)                                               \
+    X(arg, 1, PIN_I2S_LRCK, CFG_BOARD_MASK_WITH_LED)                                               \
+    X(arg, CFG_USES_MCLK, PIN_MCLK, CFG_BOARD_MASK_WITH_LED)                                       \
+    X(arg, CFG_USES_I2C, PIN_I2C_SDA, CFG_BOARD_MASK_WITH_LED)                                     \
+    X(arg, CFG_USES_I2C, PIN_I2C_SCL, CFG_BOARD_MASK_WITH_LED)                                     \
+    X(arg, 1, PIN_POT, CFG_BOARD_MASK_WITH_LED)                                                    \
+    X(arg, 1, PIN_MUTE_BUTTON, CFG_BOARD_MASK_WITH_LED)                                            \
+    X(arg, 1, PIN_MUTE_LED, CFG_BOARD_MASK)                                                        \
+    X(arg, 1, PIN_MUTE_SWITCH, CFG_BOARD_MASK_WITH_LED)                                            \
+    X(arg, 1, PIN_AVDD_EN, CFG_BOARD_MASK_WITH_LED)
 
-// Each pin is compared with the pins listed before it, so the message names the
-// second one.
-#define CFG_USED_1 CFG_BIT_I2S_DIN
-#if CFG_BIT_I2S_BCLK & CFG_USED_1
-#error "PIN_I2S_BCLK uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_2 (CFG_USED_1 | CFG_BIT_I2S_BCLK)
-#if CFG_BIT_I2S_LRCK & CFG_USED_2
-#error "PIN_I2S_LRCK uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_3 (CFG_USED_2 | CFG_BIT_I2S_LRCK)
-#if CFG_BIT_MCLK & CFG_USED_3
-#error "PIN_MCLK uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_4 (CFG_USED_3 | CFG_BIT_MCLK)
-#if CFG_BIT_I2C_SDA & CFG_USED_4
-#error "PIN_I2C_SDA uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_5 (CFG_USED_4 | CFG_BIT_I2C_SDA)
-#if CFG_BIT_I2C_SCL & CFG_USED_5
-#error "PIN_I2C_SCL uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_6 (CFG_USED_5 | CFG_BIT_I2C_SCL)
-#if CFG_BIT_POT & CFG_USED_6
-#error "PIN_POT uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_7 (CFG_USED_6 | CFG_BIT_POT)
-#if CFG_BIT_MUTE_BUTTON & CFG_USED_7
-#error "PIN_MUTE_BUTTON uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_8 (CFG_USED_7 | CFG_BIT_MUTE_BUTTON)
-#if CFG_BIT_MUTE_LED & CFG_USED_8
-#error "PIN_MUTE_LED uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_9 (CFG_USED_8 | CFG_BIT_MUTE_LED)
-#if CFG_BIT_MUTE_SWITCH & CFG_USED_9
-#error "PIN_MUTE_SWITCH uses a GPIO that an earlier pin setting already uses"
-#endif
-#define CFG_USED_10 (CFG_USED_9 | CFG_BIT_MUTE_SWITCH)
-#if CFG_BIT_AVDD_EN & CFG_USED_10
-#error "PIN_AVDD_EN uses a GPIO that an earlier pin setting already uses"
-#endif
+// Checking one pin needs the whole list again, to count the pins on its GPIO. The preprocessor
+// doesn't expand a macro inside its own expansion, so CFG_EMPTY() holds the inner list back
+// until CFG_EVAL scans the result once more.
+#define CFG_EMPTY()
+#define CFG_EVAL(...) __VA_ARGS__
+#define CFG_PINS_AGAIN() CFG_PINS
+#define CFG_COUNT_PIN(gpio, used, pin, board) +((used) && (pin) == (gpio))
+#define CFG_USERS_OF(gpio) (0 CFG_PINS_AGAIN CFG_EMPTY()()(CFG_COUNT_PIN, gpio))
+
+#define CFG_CHECK_PIN(arg, used, pin, board)                                                       \
+    _Static_assert(!(used) || !CFG_PIN_SET(pin) || CFG_PIN_VALID(pin),                             \
+                   #pin " must be a GPIO number of this chip");                                    \
+    _Static_assert(!(used) || !(CFG_PIN_BIT(pin) & (board)),                                       \
+                   #pin " is on a GPIO the board itself uses (see the board header)");             \
+    _Static_assert(!(used) || !(CFG_PIN_BIT(pin) & CFG_CONSOLE_MASK),                              \
+                   #pin " is on the debug console UART pins");                                     \
+    _Static_assert(!(used) || !CFG_PIN_SET(pin) || CFG_USERS_OF(pin) == 1,                         \
+                   #pin " uses the same GPIO as another pin setting");
+CFG_EVAL(CFG_PINS(CFG_CHECK_PIN, 0))
 
 // =============================================================================
 // Settings that conflict
@@ -351,9 +235,17 @@
 #error "A pin-strapped ADC that drives BCLK and LRCK runs at one rate: set one rate in AUDIO_RATES"
 #endif
 
-#if CFG_USES_MCLK && ((AUDIO_RATES) & AUDIO_RATE_44100)
+#if MCLK_SOURCE == MCLK_SOURCE_EXTERNAL && MCLK_EXTERNAL_HZ <= 0
+#error "MCLK_SOURCE_EXTERNAL needs MCLK_EXTERNAL_HZ"
+#endif
+#define CFG_RATE_BAD(flag, hz) (((AUDIO_RATES) & (flag)) && !(CODEC_HAL_CLOCK_OK(MCLK_HZ, hz)))
+#if CFG_USES_MCLK && CFG_RATE_BAD(AUDIO_RATE_44100, 44100)
 #error "AUDIO_RATE_44100 needs MCLK_SOURCE_EXTERNAL: 11.2896 MHz can't be " \
        "divided from the 12 MHz crystal"
+#elif MCLK_HZ > 0 &&                                                                               \
+    (CFG_RATE_BAD(AUDIO_RATE_44100, 44100) || CFG_RATE_BAD(AUDIO_RATE_48000, 48000) ||             \
+     CFG_RATE_BAD(AUDIO_RATE_96000, 96000))
+#error "The codec can't run at AUDIO_RATES from this MCLK frequency (see its capabilities.h)"
 #endif
 
 #if I2S_ROLE == I2S_ROLE_CONTROLLER && MCLK_SOURCE == MCLK_SOURCE_EXTERNAL

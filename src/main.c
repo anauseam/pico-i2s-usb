@@ -19,7 +19,7 @@ int main() {
     // 12.288 MHz MCLK. clk_sys must stay ≥ 1.1 × clk_usb (48 MHz) while USB runs
     // (erratum RP2350-E12).
     // Call before stdio_init_all(): this moves clk_peri, the UART's clock, to pll_usb.
-    set_sys_clock_pll(1536000000, 5, 5);
+    set_sys_clock_pll(CLK_SYS_HZ * 5 * 5, 5, 5);
 
     stdio_init_all();
 

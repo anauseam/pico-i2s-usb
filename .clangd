@@ -1,2 +1,7 @@
 CompileFlags:
   CompilationDatabase: "build"
+---
+If:
+  PathMatch: src/audio_config_check\.h
+CompileFlags:
+  Add: [-include, audio_config.h]

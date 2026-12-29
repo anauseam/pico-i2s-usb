@@ -27,4 +27,11 @@
      : ((AUDIO_RATES) & AUDIO_RATE_96000) ? 96000                                                  \
                                           : 0)
 
+// main.c sets clk_sys, and i2s_audio.c divides it for the MCLK output.
+#define CLK_SYS_HZ 61440000
+#define MCLK_DIVIDER 5
+
+// The codec's MCLK in Hz, or 0 while MCLK_EXTERNAL_HZ is missing.
+#define MCLK_HZ (MCLK_SOURCE == MCLK_SOURCE_PICO ? CLK_SYS_HZ / MCLK_DIVIDER : MCLK_EXTERNAL_HZ)
+
 #endif // AUDIO_CONFIG_DERIVED_H

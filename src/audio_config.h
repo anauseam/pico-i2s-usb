@@ -7,7 +7,7 @@
 //
 // Every setting of this firmware lives in this file, except the codec, which CMake's
 // AUDIO_CODEC selects: change the values below to match your board. A pin that can't do
-// its job, or two settings that conflict, stop the build with a plain #error message
+// its job, or two settings that conflict, stop the build with a message
 // (audio_config_check.h).
 //
 // Each setting sits in an #ifndef guard, so a build can preset it without
@@ -83,6 +83,9 @@
 #endif
 #ifndef MCLK_SOURCE
 #define MCLK_SOURCE MCLK_SOURCE_PICO // MCLK_SOURCE_PICO or MCLK_SOURCE_EXTERNAL
+#endif
+#ifndef MCLK_EXTERNAL_HZ
+#define MCLK_EXTERNAL_HZ 0 // the oscillator's frequency, required with MCLK_SOURCE_EXTERNAL
 #endif
 
 // =============================================================================

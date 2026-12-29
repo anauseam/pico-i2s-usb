@@ -143,7 +143,7 @@ RP2350 datasheet (§8.6, Figure 40):
 | `clk_sys`          | `pll_sys` FOUTPOSTDIV, undivided        | 61.44 MHz                 |
 | MCLK (`CLK_GPOUT`) | `clk_sys` / 5                           | 12.288 MHz = 256 × 48 kHz |
 
-`set_sys_clock_pll(1536000000, 5, 5)` in `src/main.c` programs
+`set_sys_clock_pll(CLK_SYS_HZ * 5 * 5, 5, 5)` in `src/main.c` programs
 `pll_sys` and selects it as the source of `clk_sys`
 (CLK_SYS_CTRL.AUXSRC = CLKSRC_PLL_SYS, datasheet §8.1). The PLL limits
 are FOUTVCO 750–1600 MHz, FBDIV 16–320, POSTDIV1 and POSTDIV2 1–7, and
@@ -162,8 +162,7 @@ An odd divider gives a 40 % duty cycle; the `CLK_GPOUT` generator's DC50
 bit corrects it to 50 % (§8.1.3.4). The PCM1808 accepts 40–60 % on its
 system clock, so without DC50 the clock would sit on its limit.
 
-44.1 kHz needs an external oscillator: its 11.2896 MHz clock is not an
-integer division of any clock the 12 MHz crystal can produce.
+44.1 kHz needs an external oscillator, unless the codec's own PLL makes it from 12.288 MHz: the usual 11.2896 MHz clock is not an integer division of any clock the 12 MHz crystal can produce.
 
 #### Who drives the I2S clocks
 

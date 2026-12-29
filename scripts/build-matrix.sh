@@ -41,6 +41,10 @@ board() { BOARD[${#NAMES[@]}-1]="$1"; }
 
 CUSTOM="$ROOT/examples/codec_custom"
 I2C="PIN_I2C_SDA=16;PIN_I2C_SCL=17"
+MCLK_24M="MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;MCLK_EXTERNAL_HZ=24576000"
+MCLK_12M="MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;MCLK_EXTERNAL_HZ=12288000"
+MCLK_11M="MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;MCLK_EXTERNAL_HZ=11289600"
+BAD_CLOCK="The codec can't run at AUDIO_RATES from this MCLK frequency"
 ONE_RATE="A pin-strapped ADC that drives BCLK and LRCK runs at one rate"
 
 # Configurations that must build.
@@ -57,9 +61,13 @@ codec_copy "s/CODEC_HAL_BUS_I2C/CODEC_HAL_BUS_NONE/"
 build_case custom-optional-bus rp2350 "$I2C;PIN_AVDD_EN=3"
 codec_copy "s/BUS CODEC_HAL_BUS_I2C/BUS PIN_I2C_SDA != PIN_NONE ? CODEC_HAL_BUS_I2C : CODEC_HAL_BUS_NONE/;s/OFF_MS 0/OFF_MS PIN_AVDD_EN != PIN_NONE ? 100 : 0/"
 build_case debug rp2350 "AUDIO_DEBUG_LOGGING=1" "[Audio Data]"
-build_case mclk-external rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" "!Generating MCLK"
-build_case rate-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000"
-build_case rate-44k1 rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100"
+build_case mclk-external rp2350 "$MCLK_12M" "!Generating MCLK"
+build_case mclk-384fs rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;MCLK_EXTERNAL_HZ=18432000"
+build_case mclk-512fs rp2350 "$MCLK_24M"
+build_case rate-96k rp2350 "$MCLK_24M;AUDIO_RATES=AUDIO_RATE_96000"
+build_case rate-44k1 rp2350 "$MCLK_11M;AUDIO_RATES=AUDIO_RATE_44100"
+build_case rate-44k1-codec-pll rp2350 "$I2C;AUDIO_RATES=AUDIO_RATE_44100"
+codec_copy "s/((mclk_hz) == 256 \* (rate_hz))/((mclk_hz) == 12288000)/"
 build_case tin-can-pins rp2350 "PIN_I2S_DIN=18;PIN_I2S_BCLK=19;PIN_I2S_LRCK=20;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=21;$I2C"
 codec "$CUSTOM"
 build_case din-on-idle-sda rp2350 "$I2C;PIN_I2S_DIN=16"
@@ -70,8 +78,8 @@ build_case loose-pins rp2350 "PIN_I2S_BCLK=6;PIN_I2S_LRCK=9;MCLK_SOURCE=MCLK_SOU
 build_case console-moved rp2350 "PICO_DEFAULT_UART=1;PICO_DEFAULT_UART_TX_PIN=4;PICO_DEFAULT_UART_RX_PIN=5;PIN_I2S_DIN=0"
 build_case buffer-min rp2350 "AUDIO_BUFFER_FRAMES=48"
 build_case buffer-max rp2350 "AUDIO_BUFFER_FRAMES=240"
-build_case buffer-max-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=192"
-build_case buffer-max-44k1 rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=256"
+build_case buffer-max-96k rp2350 "$MCLK_24M;AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=192"
+build_case buffer-max-44k1 rp2350 "$MCLK_11M;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=256"
 
 # Configurations that must fail: one case per branch of each check.
 fail_case role-typo rp2350 "I2S_ROLE=I2S_ROLE_CONTROLER" \
@@ -82,7 +90,7 @@ fail_case codec-typo rp2350 "" "AUDIO_CODEC: no capabilities.h in"
 codec pcm1880
 fail_case codec-bus-typo rp2350 "$I2C" "capabilities.h must define CODEC_HAL_BUS as"
 codec_copy "s/CODEC_HAL_BUS_I2C/CODEC_HAL_BUS_12C/"
-for fact in BUS HAS_INPUT_GAIN HAS_VOLUME HAS_MUTE POWER_OFF_MS; do
+for fact in BUS HAS_INPUT_GAIN HAS_VOLUME HAS_MUTE POWER_OFF_MS CLOCK_OK; do
     fail_case "codec-no-$fact" rp2350 "$I2C" "capabilities.h must define CODEC_HAL_$fact"
     codec_copy "/define CODEC_HAL_$fact/d"
 done
@@ -121,6 +129,12 @@ fail_case pin-range rp2350 "PIN_I2S_DIN=30" \
     "PIN_I2S_DIN must be a GPIO number of this chip"
 fail_case pin-range-other rp2350 "PIN_MUTE_BUTTON=30" \
     "PIN_MUTE_BUTTON must be a GPIO number of this chip"
+for pin in PIN_I2S_DIN PIN_I2S_BCLK PIN_I2S_LRCK; do
+    fail_case "unset-$pin" rp2350 "$pin=PIN_NONE" "$pin must be GPIO 0 to 31"
+done
+fail_case pio-window rp2350 "PIN_MCLK=23;PICO_RP2350A=0;PIN_I2S_DIN=32" \
+    "PIN_I2S_DIN must be GPIO 0 to 31" "PIN_I2S_DIN must be a GPIO number of this chip"
+board none
 fail_case mclk-wrong-pin rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=22" \
     "PIN_MCLK must be a clock-output pin"
 fail_case sda-wrong-pin rp2350 "PIN_I2C_SDA=17;PIN_I2C_SCL=18" \
@@ -133,17 +147,32 @@ fail_case pot-not-adc rp2350 "PIN_POT=22" \
     "PIN_POT must be an ADC pin"
 fail_case board-pin rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=23" \
     "PIN_MCLK is on a GPIO the board itself uses"
-fail_case console-pin rp2350 "PIN_I2S_DIN=0" \
-    "PIN_I2S_DIN is on the debug console's UART pins"
+# Each PIN_* setting in turn on a console pin, so one missing from the pin list fails here.
+ALL_PINS=$(sed -n 's/^#ifndef \(PIN_[A-Z0-9_]*\)$/\1/p' "$ROOT/src/audio_config.h")
+[ -n "$ALL_PINS" ] || { echo "no PIN_* settings found in src/audio_config.h" >&2; exit 2; }
+for pin in $ALL_PINS; do
+    other=$(tr ';' '\n' <<<"$I2C" | grep -v "^$pin=" | paste -sd ';')
+    fail_case "console-$pin" rp2350 "$other;$pin=0" "$pin is on the debug console UART pins"
+    codec "$CUSTOM"
+done
 fail_case shared-pin rp2350 "PIN_I2S_LRCK=10" \
-    "PIN_I2S_LRCK uses a GPIO that an earlier pin setting already uses"
+    "PIN_I2S_LRCK uses the same GPIO as another pin setting"
 fail_case sda-on-din rp2350 "$I2C;PIN_I2S_DIN=16" \
-    "PIN_I2C_SDA uses a GPIO that an earlier pin setting already uses"
+    "PIN_I2C_SDA uses the same GPIO as another pin setting"
 codec "$CUSTOM"
 fail_case two-rates rp2350 "AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" "$ONE_RATE"
+fail_case two-rates-one-bad rp2350 "$I2C;AUDIO_RATES=AUDIO_RATE_48000|AUDIO_RATE_96000" "$BAD_CLOCK" "$ONE_RATE"
+codec "$CUSTOM"
+fail_case rate-96k-pico-mclk rp2350 "AUDIO_RATES=AUDIO_RATE_96000" "$BAD_CLOCK"
+fail_case rate-48k-wrong-mclk rp2350 "$MCLK_11M" "$BAD_CLOCK"
+fail_case rate-44k1-wrong-mclk rp2350 "$MCLK_12M;AUDIO_RATES=AUDIO_RATE_44100" "$BAD_CLOCK"
+fail_case clock-no-parentheses rp2350 "$I2C;AUDIO_RATES=AUDIO_RATE_96000" "$BAD_CLOCK"
+codec_copy "s/((mclk_hz) == 256 \* (rate_hz))/(mclk_hz) == 256 * (rate_hz)/"
+fail_case mclk-no-frequency rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" \
+    "MCLK_SOURCE_EXTERNAL needs MCLK_EXTERNAL_HZ" "$BAD_CLOCK"
 fail_case 44k1-pico-mclk rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;AUDIO_RATES=AUDIO_RATE_44100" \
-    "AUDIO_RATE_44100 needs MCLK_SOURCE_EXTERNAL"
-fail_case async-mclk rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;MCLK_SOURCE=MCLK_SOURCE_EXTERNAL" \
+    "AUDIO_RATE_44100 needs MCLK_SOURCE_EXTERNAL" "$BAD_CLOCK"
+fail_case async-mclk rp2350 "I2S_ROLE=I2S_ROLE_CONTROLLER;$MCLK_12M" \
     "With I2S_ROLE_CONTROLLER, MCLK_SOURCE can't be MCLK_SOURCE_EXTERNAL"
 fail_case mclk-pin-unset rp2350 "MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=PIN_NONE" \
     "MCLK_SOURCE_PICO needs PIN_MCLK"
@@ -156,12 +185,12 @@ codec "$CUSTOM"
 fail_case i2c-scl-unset rp2350 "PIN_I2C_SDA=16" \
     "This codec needs PIN_I2C_SDA and PIN_I2C_SCL"
 codec "$CUSTOM"
-fail_case buffer-too-large rp2350 "MCLK_SOURCE=MCLK_SOURCE_EXTERNAL;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=257" \
-    "AUDIO_BUFFER_FRAMES is too large for the USB FIFO"
+fail_case buffer-too-large rp2350 "$MCLK_11M;AUDIO_RATES=AUDIO_RATE_44100;AUDIO_BUFFER_FRAMES=257" \
+    "AUDIO_BUFFER_FRAMES is too large for the USB FIFO" "$BAD_CLOCK"
 fail_case buffer-flow-48k rp2350 "AUDIO_BUFFER_FRAMES=241" \
     "AUDIO_BUFFER_FRAMES is too large for flow control"
-fail_case buffer-flow-96k rp2350 "AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=193" \
-    "AUDIO_BUFFER_FRAMES is too large for flow control"
+fail_case buffer-flow-96k rp2350 "$MCLK_24M;AUDIO_RATES=AUDIO_RATE_96000;AUDIO_BUFFER_FRAMES=193" \
+    "AUDIO_BUFFER_FRAMES is too large for flow control" "$BAD_CLOCK"
 fail_case buffer-too-small rp2350 "AUDIO_BUFFER_FRAMES=47" \
     "AUDIO_BUFFER_FRAMES is too small"
 fail_case mono rp2350 "AUDIO_CHANNELS=1" \

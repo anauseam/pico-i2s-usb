@@ -11,7 +11,7 @@ static void setup_mclk_gpout(uint gpio) {
     // clk_sys / 5 = 12.288 MHz (256 × 48 kHz). With an odd divider the duty cycle is
     // 40 % unless DC50 is set. clock_gpio_init_int_frac16() rewrites CTRL and no SDK
     // call sets DC50, so it is set here afterwards, on this pin's GPOUT generator.
-    clock_gpio_init_int_frac16(gpio, CLOCKS_CLK_GPOUT0_CTRL_AUXSRC_VALUE_CLK_SYS, 5, 0);
+    clock_gpio_init_int_frac16(gpio, CLOCKS_CLK_GPOUT0_CTRL_AUXSRC_VALUE_CLK_SYS, MCLK_DIVIDER, 0);
     hw_set_bits(&clocks_hw->clk[gpio_to_gpout_clock_handle(gpio, clk_gpout0)].ctrl,
                 CLOCKS_CLK_GPOUT0_CTRL_DC50_BITS);
 }
@@ -25,7 +25,7 @@ void i2s_audio_init(PIO *pio_out, uint *sm_out) {
 
 #if MCLK_SOURCE == MCLK_SOURCE_PICO
     printf("Generating MCLK on GPIO %d: %lu Hz (clk_sys / 5 via CLK_GPOUT)\n", PIN_MCLK,
-           (unsigned long)(clock_get_hz(clk_sys) / 5));
+           (unsigned long)(clock_get_hz(clk_sys) / MCLK_DIVIDER));
     setup_mclk_gpout(PIN_MCLK);
 #endif
 
