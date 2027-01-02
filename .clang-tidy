@@ -1,0 +1,23 @@
+# scripts/build-matrix.sh runs these on every configuration and pins the version.
+# Why each rule is off: docs/internals/05-style.md, section 5.9.
+Checks: >
+  -*,
+  clang-diagnostic-*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-signed-bitwise,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -misc-include-cleaner,
+  -readability-math-missing-parentheses,
+  -readability-non-const-parameter
+WarningsAsErrors: '*'
+CheckOptions:
+  readability-identifier-length.MinimumParameterNameLength: 2
+  readability-identifier-length.MinimumVariableNameLength: 2
+  readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true

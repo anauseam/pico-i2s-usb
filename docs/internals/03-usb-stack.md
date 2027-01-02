@@ -13,7 +13,7 @@
 
 Any integer that appears both in the descriptor table in
 `src/usb_descriptors.c` AND in a USB callback in `src/usb_audio.c` should be
-defined as a macro in `src/usb_descriptors.h`. This includes:
+a named constant in `src/usb_descriptors.h` (macro or enum: 04 §4.3). This includes:
 
 - USB endpoint addresses (e.g. `EPNUM_AUDIO_IN`).
 - UAC2 entity IDs:
@@ -25,11 +25,9 @@ defined as a macro in `src/usb_descriptors.h`. This includes:
 - String descriptor indices when referenced from both sides.
 
 Bare integer literals (e.g. `0x04`, `0x81`) for these contract values should
-be avoided in `usb_descriptors.c` and `usb_audio.c`. Use the macro names.
+be avoided in `usb_descriptors.c` and `usb_audio.c`. Use the names.
 
-Implementation-only literals that never cross this boundary (loop bounds,
-internal scratch buffer indices, the descriptor-internal `_ctrl`/`_attr`
-flag bytes) stay in their owning `.c` file.
+Values that never cross this boundary (buffer sizes, the descriptor-internal `_ctrl`/`_attr` flag bytes) stay in their owning `.c` file.
 
 ## 3.3 — Descriptor length is asserted
 

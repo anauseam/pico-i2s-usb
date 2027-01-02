@@ -22,9 +22,11 @@ scripts/build-matrix.sh
 ```
 
 It builds every supported configuration from scratch and confirms that each
-bad configuration stops the build with its expected message. CI runs the same
+bad configuration stops the build with its expected message. A compiler warning in the project's own code fails it too. CI runs the same
 script on every push and pull request. The RISC-V case is skipped when no
 RISC-V compiler is on your `PATH`, and CI always skips it.
+
+The script also runs clang-tidy. It needs the exact version named in the script and says how to install it if yours differs; `--no-tidy` leaves it out. The rules and the reasons for them are in [`docs/internals/05-style.md`](docs/internals/05-style.md) §5.9.
 
 ## Code style
 

@@ -1,5 +1,5 @@
-#ifndef _TUSB_CONFIG_H_
-#define _TUSB_CONFIG_H_
+#ifndef TUSB_CONFIG_H
+#define TUSB_CONFIG_H
 
 #include "audio_config.h"
 
@@ -72,4 +72,4 @@ extern "C" {
 }
 #endif
 
-#endif // _TUSB_CONFIG_H_
+#endif // TUSB_CONFIG_H

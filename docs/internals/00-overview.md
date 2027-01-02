@@ -65,6 +65,7 @@ Each architecture file is self-contained.
 | TinyUSB stack config                | `src/tusb_config.h`                                  |
 | Build                               | `CMakeLists.txt`, `pico_sdk_import.cmake`            |
 | Configuration build matrix          | `scripts/build-matrix.sh`                            |
+| Static checks                       | `.clang-tidy`, run by `scripts/build-matrix.sh`      |
 | CI and releases                     | `.github/workflows/`                                 |
 | Format                              | `.clang-format`                                      |
 

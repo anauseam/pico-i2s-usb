@@ -17,13 +17,13 @@ static volatile bool buffer_b_ready = false;
 static volatile uint32_t overrun_count = 0;
 
 // DMA Hardware Channels
-static int dma_chan_a;
-static int dma_chan_b;
+static uint dma_chan_a;
+static uint dma_chan_b;
 
 // ISR Handler
-static void dma_handler() {
-    if (dma_hw->ints0 & (1u << dma_chan_a)) {
-        dma_hw->ints0 = 1u << dma_chan_a;
+static void dma_handler(void) {
+    if (dma_hw->ints0 & (1U << dma_chan_a)) {
+        dma_hw->ints0 = 1U << dma_chan_a;
         dma_channel_set_trans_count(dma_chan_a, AUDIO_BUFFER_SIZE, false);
         dma_channel_set_write_addr(dma_chan_a, audio_buffer_a, false);
 
@@ -37,8 +37,8 @@ static void dma_handler() {
         buffer_a_ready = true;
     }
 
-    if (dma_hw->ints0 & (1u << dma_chan_b)) {
-        dma_hw->ints0 = 1u << dma_chan_b;
+    if (dma_hw->ints0 & (1U << dma_chan_b)) {
+        dma_hw->ints0 = 1U << dma_chan_b;
         dma_channel_set_trans_count(dma_chan_b, AUDIO_BUFFER_SIZE, false);
         dma_channel_set_write_addr(dma_chan_b, audio_buffer_b, false);
 
@@ -52,8 +52,9 @@ static void dma_handler() {
 }
 
 void dma_audio_init(PIO pio, uint sm) {
-    dma_chan_a = dma_claim_unused_channel(true);
-    dma_chan_b = dma_claim_unused_channel(true);
+    // With true, a failed claim panics instead of returning -1.
+    dma_chan_a = (uint)dma_claim_unused_channel(true);
+    dma_chan_b = (uint)dma_claim_unused_channel(true);
 
     dma_channel_config dma_config_a = dma_channel_get_default_config(dma_chan_a);
     channel_config_set_transfer_data_size(&dma_config_a, DMA_SIZE_32);

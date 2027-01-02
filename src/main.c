@@ -3,7 +3,6 @@
 #include "hardware/uart.h" // IWYU pragma: keep
 #include "pico/stdlib.h"   // IWYU pragma: keep
 #include <stdio.h>         // IWYU pragma: keep
-#include <string.h>        // IWYU pragma: keep
 
 // Module Imports
 #include "analog_power.h"
@@ -13,13 +12,20 @@
 #include "i2s_audio.h"
 #include "usb_audio.h"
 
-int main() {
+#define CLK_SYS_PLL_POSTDIV1 5
+#define CLK_SYS_PLL_POSTDIV2 5
+
+#define LOG_LINE_BYTES 96
+#define LOG_EVERY_BUFFERS 500 // about 1.3 s with 2.67 ms buffers
+
+int main(void) {
     // pll_sys: FOUTVCO = 12 MHz × FBDIV 128 = 1536 MHz; FOUTPOSTDIV = 1536 / 5 / 5
     // = 61.44 MHz, taken undivided as clk_sys. CLK_GPOUT divides clk_sys by 5 for the
     // 12.288 MHz MCLK. clk_sys must stay ≥ 1.1 × clk_usb (48 MHz) while USB runs
     // (erratum RP2350-E12).
     // Call before stdio_init_all(): this moves clk_peri, the UART's clock, to pll_usb.
-    set_sys_clock_pll(CLK_SYS_HZ * 5 * 5, 5, 5);
+    set_sys_clock_pll(CLK_SYS_HZ * CLK_SYS_PLL_POSTDIV1 * CLK_SYS_PLL_POSTDIV2,
+                      CLK_SYS_PLL_POSTDIV1, CLK_SYS_PLL_POSTDIV2);
 
     stdio_init_all();
 
@@ -45,7 +51,7 @@ int main() {
     uint32_t *ready_buffer = NULL;
 #if AUDIO_DEBUG_LOGGING
     int print_divider = 0;
-    char log_line[96];
+    char log_line[LOG_LINE_BYTES];
     int log_len = 0;
     int log_pos = 0;
 #endif
@@ -63,15 +69,17 @@ int main() {
             usb_audio_submit_buffer(ready_buffer, AUDIO_BUFFER_SIZE);
 
 #if AUDIO_DEBUG_LOGGING
-            // Print occasionally for debug verification.
-            // 500 buffers * ~2.66ms = ~1.3 seconds per print
-            if (++print_divider % 500 == 0 && log_pos == log_len) {
-                snprintf(log_line, sizeof log_line,
-                         "[Audio Data] L: 0x%08lX | R: 0x%08lX | overflow=%lu | overrun=%lu\r\n",
-                         (unsigned long)ready_buffer[0], (unsigned long)ready_buffer[1],
-                         (unsigned long)usb_audio_get_overflow_count(),
-                         (unsigned long)dma_audio_get_overrun_count());
-                log_len = (int)strlen(log_line);
+            if (++print_divider % LOG_EVERY_BUFFERS == 0 && log_pos == log_len) {
+                log_len = snprintf(
+                    log_line, sizeof log_line,
+                    "[Audio Data] L: 0x%08lX | R: 0x%08lX | overflow=%lu | overrun=%lu\r\n",
+                    (unsigned long)ready_buffer[0], (unsigned long)ready_buffer[1],
+                    (unsigned long)usb_audio_get_overflow_count(),
+                    (unsigned long)dma_audio_get_overrun_count());
+                // snprintf returns the length the whole line needs, or a negative error.
+                if (log_len < 0 || log_len >= LOG_LINE_BYTES) {
+                    log_len = 0;
+                }
                 log_pos = 0;
             }
 #endif
@@ -91,7 +99,7 @@ int main() {
         // still ends the WFI. Every interrupt that leaves work for this loop belongs here.
         uint32_t irq = save_and_disable_interrupts();
         if (!codec_busy && !usb_audio_event_pending() && !dma_audio_buffer_pending()) {
-            __asm volatile("wfi");
+            __wfi();
         }
         restore_interrupts_from_disabled(irq);
     }

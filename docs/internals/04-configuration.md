@@ -40,19 +40,15 @@ parameters from the audio parameters (e.g.
 `AUDIO_CHANNELS`). This direction is fine; the reverse (`audio_config.h`
 including `tusb_config.h`) is avoided.
 
-## 4.3 — No magic numbers across translation units
+## 4.3 — No magic numbers
 
-A numeric literal that appears in two or more `.c` files should be promoted
-to a `#define` in an appropriate shared header:
+A number in code gets a name, also when a comment explains it. clang-tidy enforces this (05 §5.9) and lets 0 to 4 and the values in constant tables pass. The choice between a macro and an enum follows the [Linux kernel style](https://www.kernel.org/doc/html/latest/process/coding-style.html), section 12: a single constant is a `#define`, and several related constants, such as the UAC2 entity IDs, are an enum. A value that an `#if` reads is always a `#define`, because `#if` can't see enums.
+
+A name used by one `.c` file stays in that file. A value that two or more `.c` files use goes in a shared header:
 
 - USB contract values → `src/usb_descriptors.h`.
 - Audio / pipeline tunables → `src/audio_config.h`.
 - TinyUSB stack tunables → `src/tusb_config.h`.
-
-Single-file literals (loop bounds, scratch indices, register bit positions
-used only inside one `.c`) may stay as literals in that file.
-
-When in doubt, prefer promoting to a named constant.
 
 ## 4.4 — Sample rate and pin changes do not require rule updates
 
@@ -88,6 +84,6 @@ The checks that two DMA buffers fit in the USB FIFO, and that a buffer is small 
 
 `scripts/build-matrix.sh` builds every supported configuration and confirms that
 each bad configuration stops the build with its expected message. It passes
-settings through the `AUDIO_CONFIG_DEFINES` CMake variable and the codec through `AUDIO_CODEC`, so the source tree is never edited. A codec with a mistake in it is a changed copy of `examples/codec_custom`, made in the build folder. A build that reads an undefined name in an `#if` in `src/` or in the codec's folder also fails, which catches a renamed setting.
+settings through the `AUDIO_CONFIG_DEFINES` CMake variable and the codec through `AUDIO_CODEC`, so the source tree is never edited. A codec with a mistake in it is a changed copy of `examples/codec_custom`, made in the build folder. A compiler warning in `src/`, in the codec's folder or in the C part of a `.pio` file also fails the case. One of them is `-Wundef`, which catches a renamed setting that an `#if` still reads.
 
 CI runs the matrix on every push and pull request. A change that adds a setting, a check, a codec, or an `#if` on a setting adds the matching cases.

@@ -8,6 +8,11 @@
 # Usage: scripts/build-matrix.sh            run every case
 #        scripts/build-matrix.sh NAME ...   run only the named cases
 #        scripts/build-matrix.sh --list     list the cases
+#        scripts/build-matrix.sh --no-tidy [NAME ...]
+#                                           leave out clang-tidy
+#
+# A compiler warning in the project's own code fails a case that must build. clang-tidy
+# checks the same code with the rules in .clang-tidy and adds what it finds to the note.
 #
 # Each case gets a fresh build folder, build/matrix/NAME, and a log,
 # build/matrix/NAME.log. The exit status is 1 if any case doesn't match its
@@ -73,6 +78,8 @@ codec "$CUSTOM"
 build_case din-on-idle-sda rp2350 "$I2C;PIN_I2S_DIN=16"
 # PICO_BOARD=none names no board pins and no chip package.
 build_case bare-chip rp2350 "PIN_MCLK=23;PICO_RP2350A=1"
+board none
+build_case bare-chip-48-gpio rp2350 "PIN_MCLK=23;PICO_RP2350A=0;PIN_AVDD_EN=47"
 board none
 build_case loose-pins rp2350 "PIN_I2S_BCLK=6;PIN_I2S_LRCK=9;MCLK_SOURCE=MCLK_SOURCE_PICO;PIN_MCLK=15"
 build_case console-moved rp2350 "PICO_DEFAULT_UART=1;PICO_DEFAULT_UART_TX_PIN=4;PICO_DEFAULT_UART_RX_PIN=5;PIN_I2S_DIN=0"
@@ -227,6 +234,53 @@ riscv_args() {
     fi
 }
 
+# -Wundef: an #if that reads an undefined name (a renamed setting) warns.
+WARNINGS="-Wall -Wextra -Wundef -Wconversion -Wstrict-prototypes -Wmissing-prototypes"
+
+# Other versions have other rules, so an update could fail unchanged code.
+CLANG_TIDY_VERSION=23.1.7
+CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
+
+check_clang_tidy() {
+    local found
+    found=$("$CLANG_TIDY" --version 2>/dev/null | sed -n 's/.*version \([0-9.]*\).*/\1/p')
+    if [ "$found" != "$CLANG_TIDY_VERSION" ]; then
+        echo "needs clang-tidy $CLANG_TIDY_VERSION, found ${found:-none}. Install it with" \
+            "'pipx install clang-tidy==$CLANG_TIDY_VERSION', set CLANG_TIDY to its path, or use --no-tidy." >&2
+        return 1
+    fi
+    "$CLANG_TIDY" --verify-config --config-file="$ROOT/.clang-tidy" >/dev/null
+}
+
+# Runs clang-tidy on the project's C files in a finished build, with that build's flags.
+run_clang_tidy() { # BUILD-FOLDER CODEC-FOLDER
+    local compiler target=arm-none-eabi own args file include pid pids=() status=0
+    compiler=$(sed -n 's/^CMAKE_C_COMPILER:[^=]*=//p' "$1/CMakeCache.txt")
+    [[ $compiler == *riscv* ]] && target=riscv32-unknown-elf
+    own=$(printf '%s\n' "$ROOT/src" "$2" | sed 's/[][\.*^$+?(){}|]/\\&/g' | paste -sd '|')
+    args=(--quiet -p "$1" --config-file="$ROOT/.clang-tidy" --header-filter="^($own)/"
+        --extra-arg=--target=$target)
+    # clang doesn't know the compiler's own header folders.
+    while read -r include; do
+        args+=(--extra-arg=-isystem"$include")
+    done < <("$compiler" -E -v -xc /dev/null 2>&1 |
+        sed -n '/search starts here/,/End of search/s/^ //p')
+    while read -r file; do
+        case $file in
+        "$ROOT"/src/*.c | "$2"/*.c)
+            "$CLANG_TIDY" "${args[@]}" "$file" >"$1/${file##*/}.tidy" 2>&1 &
+            pids+=($!)
+            ;;
+        esac
+    done < <(sed -n 's/^ *"file": "\(.*\)",\{0,1\}$/\1/p' "$1/compile_commands.json")
+    [ ${#pids[@]} -gt 0 ] || return 1
+    for pid in "${pids[@]}"; do
+        wait "$pid" || status=1
+    done
+    cat "$1"/*.tidy
+    return $status
+}
+
 PASSED=0 FAILED=0 SKIPPED=0
 
 report() { # NAME EXPECTATION RESULT SECONDS NOTE
@@ -270,29 +324,45 @@ run_case() {
     fi
 
     rm -rf "$dir"
-    # -Wundef: an #if that reads an undefined name (a renamed setting) warns.
     {
-        CFLAGS="-Wall -Wextra -Wundef" cmake -S "$ROOT" -B "$dir" -DPICO_PLATFORM="$platform" \
+        CFLAGS="$WARNINGS" cmake -S "$ROOT" -B "$dir" -DPICO_PLATFORM="$platform" \
             "-DAUDIO_CONFIG_DEFINES=$settings" "${extra[@]}" &&
             cmake --build "$dir" -j"$JOBS"
     } >"$log" 2>&1
-    local status=$?
-    local seconds=$((SECONDS - start)) result=PASS note=""
+    local status=$? result=PASS note=""
     local first_error
     first_error=$(grep -m1 -E 'error:|Error' "$log" | sed 's/^.*error: //')
-    local undef
-    undef=$(grep -F -e "$ROOT/src/" -e "${codec:-$ROOT/src/}/" "$log" | grep -m1 -F -- '-Wundef')
+    # pioasm copies the C code in a .pio file into a header in the build folder. A warning inside
+    # an SDK macro names the SDK's file, and then a note names the line of ours that uses it.
+    local own=(-e "$ROOT/src/" -e "${codec:-$ROOT/src}/") pio warnings
+    for pio in "$ROOT"/src/*.pio; do
+        own+=(-e "$dir/${pio##*/}.h:")
+    done
+    warnings=$(grep -F "${own[@]}" "$log" | grep -E 'warning: |note: in expansion of macro')
+    local tidy="" tidy_status=0 findings
+    if [ $TIDY = 1 ] && [ "$kind" = builds ] && [ $status -eq 0 ]; then
+        tidy=$(run_clang_tidy "$dir" "${codec:-$ROOT/src}")
+        tidy_status=$?
+        echo "$tidy" >>"$log"
+    fi
+    # A finding in a header repeats for every file that includes it.
+    findings=$(grep -E '^/.*:[0-9]+: error: ' <<<"$tidy" | sort -u | wc -l)
 
     if [ "$kind" = builds ]; then
         if [ $status -ne 0 ] || [ ! -f "$dir/pico-i2s-usb.uf2" ]; then
             result=FAIL note="build failed: ${first_error:-see the log}"
-        elif [ -n "$undef" ]; then
-            result=FAIL note="an #if reads an undefined name: ${undef#"$ROOT/"}"
+        elif [ -n "$warnings" ]; then
+            local first_warning=${warnings%%$'\n'*}
+            result=FAIL note="compiler warning: ${first_warning#"$ROOT/"}"
         elif [ -n "$text" ] && [ "${text:0:1}" != "!" ] &&
             ! grep -qaF -- "$text" "$dir/pico-i2s-usb.elf"; then
             result=FAIL note="the firmware lacks \"$text\": an #if left that code out"
         elif [ "${text:0:1}" = "!" ] && grep -qaF -- "${text:1}" "$dir/pico-i2s-usb.elf"; then
             result=FAIL note="the firmware contains \"${text:1}\": an #if kept that code in"
+        elif [ $tidy_status -ne 0 ] && [ "$findings" -eq 0 ]; then
+            result=FAIL note="clang-tidy failed, see the log"
+        elif [ "$findings" -gt 0 ]; then
+            note="clang-tidy: $findings findings, see the log"
         fi
     else
         if [ $status -eq 0 ]; then
@@ -306,13 +376,10 @@ run_case() {
 
     if [ "$result" = PASS ]; then
         PASSED=$((PASSED + 1))
-        local warnings
-        warnings=$(grep -F -e "$ROOT/src/" -e "${codec:-$ROOT/src/}/" "$log" | grep -c 'warning:')
-        [ "$warnings" -gt 0 ] && note="$warnings warning(s) in src/ or the codec, see the log"
     else
         FAILED=$((FAILED + 1))
     fi
-    report "$name" "$kind" "$result" "$seconds" "$note"
+    report "$name" "$kind" "$result" $((SECONDS - start)) "$note"
 }
 
 # --- Main ---------------------------------------------------------------------
@@ -320,6 +387,12 @@ run_case() {
 if [ "${1:-}" = --list ]; then
     printf '%s\n' "${NAMES[@]}"
     exit 0
+fi
+
+TIDY=1
+if [ "${1:-}" = --no-tidy ]; then
+    TIDY=0
+    shift
 fi
 
 SELECTED=()
@@ -338,6 +411,8 @@ else
         SELECTED+=("$found")
     done
 fi
+
+[ $TIDY = 0 ] || check_clang_tidy || exit 2
 
 mkdir -p "$OUT"
 echo "Logs: $OUT/<case>.log"

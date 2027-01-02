@@ -212,6 +212,8 @@ CFG_CHECK_PIO_PIN(PIN_I2S_LRCK);
 #define CFG_EMPTY()
 #define CFG_EVAL(...) __VA_ARGS__
 #define CFG_PINS_AGAIN() CFG_PINS
+// Parentheses around this term would turn the sum in CFG_USERS_OF into a call: 0(...).
+// NOLINTNEXTLINE(bugprone-macro-parentheses)
 #define CFG_COUNT_PIN(gpio, used, pin, board) +((used) && (pin) == (gpio))
 #define CFG_USERS_OF(gpio) (0 CFG_PINS_AGAIN CFG_EMPTY()()(CFG_COUNT_PIN, gpio))
 

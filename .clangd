@@ -5,3 +5,9 @@ If:
   PathMatch: src/audio_config_check\.h
 CompileFlags:
   Add: [-include, audio_config.h]
+---
+If:
+  PathMatch: lib/.*
+Diagnostics:
+  ClangTidy:
+    Remove: "*"

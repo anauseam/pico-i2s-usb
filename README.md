@@ -269,7 +269,7 @@ pico-i2s-usb/
 ├── examples/
 │   └── codec_custom/               # Starting point for a codec of your own
 ├── scripts/
-│   └── build-matrix.sh             # Builds every supported configuration
+│   └── build-matrix.sh             # Builds and checks every supported configuration
 └── src/
     ├── main.c                      # Entry point, clk_sys setup and conductor loop
     ├── audio_config.h              # Every setting except the codec

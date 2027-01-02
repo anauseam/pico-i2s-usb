@@ -3,20 +3,22 @@
 #include <string.h>
 
 // --- DEVICE DESCRIPTOR ---
-tusb_desc_device_t const desc_device = {.bLength = sizeof(tusb_desc_device_t),
-                                        .bDescriptorType = TUSB_DESC_DEVICE,
-                                        .bcdUSB = 0x0200,
-                                        .bDeviceClass = TUSB_CLASS_MISC,
-                                        .bDeviceSubClass = MISC_SUBCLASS_COMMON,
-                                        .bDeviceProtocol = MISC_PROTOCOL_IAD,
-                                        .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
-                                        .idVendor = 0xCafe,  // Example Vendor ID
-                                        .idProduct = 0x4800, // Example Product ID
-                                        .bcdDevice = 0x0021,
-                                        .iManufacturer = 0x01,
-                                        .iProduct = 0x02,
-                                        .iSerialNumber = 0x03,
-                                        .bNumConfigurations = 0x01};
+static tusb_desc_device_t const desc_device = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bDeviceClass = TUSB_CLASS_MISC,
+    .bDeviceSubClass = MISC_SUBCLASS_COMMON,
+    .bDeviceProtocol = MISC_PROTOCOL_IAD,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = 0xCafe,  // Example Vendor ID
+    .idProduct = 0x4800, // Example Product ID
+    .bcdDevice = 0x0021,
+    .iManufacturer = 0x01,
+    .iProduct = 0x02,
+    .iSerialNumber = 0x03,
+    .bNumConfigurations = 0x01,
+};
 
 uint8_t const *tud_descriptor_device_cb(void) {
     return (uint8_t const *)&desc_device;
@@ -84,7 +86,8 @@ uint8_t const *tud_descriptor_device_cb(void) {
                                                                 Endpoint Descriptor(4.10.1.1) */   \
         TUD_AUDIO20_DESC_STD_AS_ISO_EP(                                                            \
             /*_ep*/ _epin, /*_attr*/                                                               \
-            (TUSB_XFER_ISOCHRONOUS | TUSB_ISO_EP_ATT_ASYNCHRONOUS | TUSB_ISO_EP_ATT_DATA),         \
+            ((unsigned)TUSB_XFER_ISOCHRONOUS | TUSB_ISO_EP_ATT_ASYNCHRONOUS |                      \
+             TUSB_ISO_EP_ATT_DATA),                                                                \
             /*_maxEPsize*/ _epsize, /*_interval*/ 0x01), /* Class-Specific AS Isochronous Audio    \
                                                             Data Endpoint Descriptor(4.10.1.2) */  \
         TUD_AUDIO20_DESC_CS_AS_ISO_EP(                                                             \
@@ -94,7 +97,7 @@ uint8_t const *tud_descriptor_device_cb(void) {
             /*_lockdelay*/ 0x0000)
 
 // --- CONFIGURATION DESCRIPTOR ---
-uint8_t const desc_configuration[] = {
+static uint8_t const desc_configuration[] = {
     // Config number, interface count, string index, total length, attribute, power in mA
     TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_AUDIO_MIC_TWO_CH_DESC_LEN,
                           TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
@@ -103,7 +106,8 @@ uint8_t const desc_configuration[] = {
     // (24), endpoint, endpoint size
     TUD_AUDIO_MIC_TWO_CH_DESCRIPTOR(/*_itfnum*/ 0, /*_stridx*/ 0, /*_nBytesPerSample*/ 4,
                                     /*_nBitsUsedPerSample*/ 24, /*_epin*/ EPNUM_AUDIO_IN,
-                                    /*_epsize*/ CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX)};
+                                    /*_epsize*/ CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX),
+};
 
 static_assert(sizeof(desc_configuration) == TUD_CONFIG_DESC_LEN + TUD_AUDIO_MIC_TWO_CH_DESC_LEN,
               "Descriptor length mismatch — update TUD_CONFIG_DESCRIPTOR total length");
@@ -114,32 +118,38 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
 }
 
 // --- STRING DESCRIPTORS ---
+#define LANGID_ENGLISH_US 0x0409
+#define STRING_MAX_CHARS 31
+
 static char const *string_desc_arr[] = {
-    (const char[]){0x09, 0x04}, // 0: is supported language is English (0x0409)
-    "Anauseam",                 // 1: Manufacturer
-    "Pico I2S Capture",         // 2: Product
-    "123456",                   // 3: Serials
+    NULL,               // 0: the language ID, which isn't text
+    "Anauseam",         // 1: Manufacturer
+    "Pico I2S Capture", // 2: Product
+    "123456",           // 3: Serials
 };
 
-static uint16_t _desc_str[32 + 1];
+// One header word, then the text in UTF-16.
+static uint16_t desc_str[1 + STRING_MAX_CHARS];
 
 uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     (void)langid;
-    uint8_t chr_count;
+    size_t chr_count;
     if (index == 0) {
-        memcpy(&_desc_str[1], string_desc_arr[0], 2);
+        desc_str[1] = LANGID_ENGLISH_US;
         chr_count = 1;
     } else {
-        if (!(index < sizeof(string_desc_arr) / sizeof(string_desc_arr[0])))
+        if (index >= TU_ARRAY_SIZE(string_desc_arr)) {
             return NULL;
+        }
         const char *str = string_desc_arr[index];
         chr_count = strlen(str);
-        if (chr_count > 31)
-            chr_count = 31;
-        for (uint8_t i = 0; i < chr_count; i++) {
-            _desc_str[1 + i] = str[i];
+        if (chr_count > STRING_MAX_CHARS) {
+            chr_count = STRING_MAX_CHARS;
+        }
+        for (size_t i = 0; i < chr_count; i++) {
+            desc_str[1 + i] = str[i];
         }
     }
-    _desc_str[0] = (TUSB_DESC_STRING << 8) | (2 * chr_count + 2);
-    return _desc_str;
+    desc_str[0] = TU_U16(TUSB_DESC_STRING, 2 * chr_count + 2);
+    return desc_str;
 }

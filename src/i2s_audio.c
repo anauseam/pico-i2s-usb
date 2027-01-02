@@ -21,7 +21,6 @@ void i2s_audio_init(PIO *pio_out, uint *sm_out) {
     // Defaulting to pio0 and state machine 0
     *pio_out = pio0;
     *sm_out = 0;
-    uint offset;
 
 #if MCLK_SOURCE == MCLK_SOURCE_PICO
     printf("Generating MCLK on GPIO %d: %lu Hz (clk_sys / 5 via CLK_GPOUT)\n", PIN_MCLK,
@@ -31,8 +30,10 @@ void i2s_audio_init(PIO *pio_out, uint *sm_out) {
 
     printf("Starting I2S as TARGET (Expecting %d Hz from master)...\n", SAMPLE_RATE);
 
-    offset = pio_add_program(*pio_out, &i2s_rx_target_program);
-    i2s_rx_target_program_init(*pio_out, *sm_out, offset, PIN_I2S_DIN, PIN_I2S_BCLK, PIN_I2S_LRCK);
+    int offset = pio_add_program(*pio_out, &i2s_rx_target_program);
+    hard_assert(offset >= 0); // negative if the PIO's instruction memory is full
+    i2s_rx_target_program_init(*pio_out, *sm_out, (uint)offset, PIN_I2S_DIN, PIN_I2S_BCLK,
+                               PIN_I2S_LRCK);
 }
 
 void i2s_audio_start(PIO pio, uint sm) {
